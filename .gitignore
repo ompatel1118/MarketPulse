@@ -3,3 +3,5 @@ node_modules/
 .DS_Store
 dist/
 build/
+test-output.txt
+backend/test-output.txt

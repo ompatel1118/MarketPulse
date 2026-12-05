@@ -8,7 +8,7 @@ MarketPulse uses a React frontend, an Express and Node.js backend, and MongoDB t
 - Mongoose models in `backend/models/` represent users, companies, contacts, leads, activities, campaigns, tasks, and notifications.
 - MongoDB Atlas is the intended hosted MongoDB environment. The current `.env` contains a local MongoDB URI for development.
 - JWT middleware protects account routes.
-- Socket.IO is planned for real-time notifications but is not currently implemented.
+- Socket.IO delivers notifications to JWT-authenticated user rooms.
 
 ## Current Backend Structure
 
@@ -17,14 +17,34 @@ backend/
 ├── config/db.js
 ├── models/
 ├── controllers/
-│   └── authController.js
+│   ├── authController.js
+│   ├── companyController.js
+│   ├── contactController.js
+│   ├── leadController.js
+│   ├── activityController.js
+│   ├── campaignController.js
+│   ├── taskController.js
+│   ├── notificationController.js
+│   ├── userController.js
+│   └── analyticsController.js
 ├── routes/
-│   └── authRoutes.js
+│   ├── authRoutes.js
+│   ├── companyRoutes.js
+│   ├── contactRoutes.js
+│   ├── leadRoutes.js
+│   ├── activityRoutes.js
+│   ├── campaignRoutes.js
+│   ├── taskRoutes.js
+│   ├── notificationRoutes.js
+│   ├── userRoutes.js
+│   └── analyticsRoutes.js
 ├── middleware/
 │   ├── authMiddleware.js
 │   └── errorHandler.js
 ├── utils/
-│   └── generateToken.js
+│   ├── generateToken.js
+│   ├── seedAdmin.js
+│   └── seedDemo.js
 ├── app.js
 ├── server.js
 ├── .env
@@ -64,7 +84,7 @@ backend/
 - **Trade-offs:** Backend calculation protects the rules but requires activity events to reach the API.
 
 ### Socket.IO for Notifications
-- **Decision:** Socket.IO is planned for real-time notifications.
-- **Reason:** The project roadmap includes live notifications and Socket.IO as a future milestone.
+- **Decision:** Use Socket.IO for real-time notifications in JWT-authenticated user rooms.
+- **Reason:** The notification milestone requires live delivery and the backend can join sockets to user IDs.
 - **Alternatives:** HTTP polling or server-sent events.
 - **Trade-offs:** Socket.IO adds connection management and deployment complexity but provides real-time delivery.

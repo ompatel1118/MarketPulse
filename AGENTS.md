@@ -62,11 +62,11 @@ MarketPulse/
 ├── backend/
 │   ├── config/         (db.js)
 │   ├── models/         (User.js, Company.js, Contact.js, Lead.js, Activity.js, Campaign.js, CampaignAccount.js, Task.js, Notification.js)
-│   ├── controllers/    (authController.js)
-│   ├── routes/         (authRoutes.js)
+│   ├── controllers/    (authController.js, companyController.js, contactController.js, leadController.js, activityController.js, campaignController.js, taskController.js, notificationController.js, userController.js, analyticsController.js)
+│   ├── routes/         (authRoutes.js, companyRoutes.js, contactRoutes.js, leadRoutes.js, activityRoutes.js, campaignRoutes.js, taskRoutes.js, notificationRoutes.js, userRoutes.js, analyticsRoutes.js)
 │   ├── middleware/     (errorHandler.js, authMiddleware.js)
-│   ├── services/
-│   ├── utils/          (generateToken.js)
+│   ├── services/      (intentScoreService.js, notificationService.js)
+│   ├── utils/          (generateToken.js, seedAdmin.js, seedDemo.js)
 │   ├── app.js
 │   ├── server.js
 │   ├── package.json
@@ -101,8 +101,8 @@ admin, sales_manager, sales_rep, marketing_manager
 - [ ] Milestone 2: Frontend setup
 - [x] Milestone 3: Backend setup (database connection and Express entry files created)
 - [x] Milestone 4: Auth & roles (JWT and auth routes implemented)
-- [ ] Milestone 5: Contacts, Leads, Activities, Scoring, Campaigns (models created)
-- [ ] Milestone 6: Dashboard, Tasks, Notifications, Socket.IO
+- [ ] Milestone 5: Contacts, Leads, Activities, Scoring, Campaigns (implemented; live Atlas verification pending)
+- [ ] Milestone 6: Dashboard, Tasks, Notifications, Socket.IO (implemented; live Atlas verification pending)
 - [ ] Milestone 7: Testing & Deployment
 - Documentation restructuring completed.
 
@@ -118,4 +118,4 @@ admin, sales_manager, sales_rep, marketing_manager
 - Protected routes use `Authorization: Bearer <token>` and role checks use `authorize(...roles)`.
 
 ## Known Issues
-- Socket.IO is planned for the notification milestone but is not yet installed or implemented.
+- Live database and REST verification is blocked until MongoDB Atlas is reachable from the environment.

@@ -41,4 +41,4 @@ Implement complete company management APIs with search, filters, sorting, pagina
 - Changes to intent-score calculation rules.
 
 ## Status
-Not started.
+Implemented. Manual API verification could not be completed because the configured MongoDB Atlas host returned a DNS `ETIMEOUT` in this environment.

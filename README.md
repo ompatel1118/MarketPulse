@@ -15,6 +15,7 @@ MarketPulse helps businesses find potential customer companies, track their acti
 | Mongoose | Define schemas for MongoDB | Backend/models |
 | React.js | Build the user interface | Frontend |
 | Git/GitHub | Version control | Whole project |
+| Socket.IO | Real-time notifications | Backend notification rooms |
 
 ## Folder Structure
 ```
@@ -34,6 +35,14 @@ MarketPulse/
 - [Decision Log](docs/decisions.md)
 - [Authentication Task](docs/tasks/authentication.md)
 - [Company CRUD Task](docs/tasks/companies.md)
+- [Contacts Task](docs/tasks/contacts.md)
+- [Leads Task](docs/tasks/leads.md)
+- [Activities Task](docs/tasks/activities.md)
+- [Campaigns Task](docs/tasks/campaigns.md)
+- [Tasks Task](docs/tasks/tasks.md)
+- [Notifications Task](docs/tasks/notifications.md)
+- [Users Task](docs/tasks/users.md)
+- [Analytics Task](docs/tasks/analytics.md)
 - [AI Assistant Rules](AGENTS.md)
 
 ## Environment Configuration
@@ -58,6 +67,36 @@ Copy `backend/.env.example` to `backend/.env`, then add your MongoDB connection 
 5. Check the API health endpoint at `http://localhost:5000/api/health`.
 
 The API reads `PORT` from `backend/.env` and uses port `5000` when no port is configured.
+
+To create or update the admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env`, then run:
+
+```bash
+cd backend
+npm run seed:admin
+```
+
+Company APIs are available under `/api/companies` and require a Bearer token.
+
+## API Overview
+- `/api/auth` — registration, login, profile, password change
+- `/api/companies` — company CRUD and archive
+- `/api/contacts` — contact CRUD and search
+- `/api/leads` — lead CRUD, notes, assignment, and status changes
+- `/api/activities` — public demo events and protected activity history
+- `/api/campaigns` — campaign CRUD, targets, launch, and analytics
+- `/api/tasks` — task CRUD and completion
+- `/api/notifications` — own notifications and read state
+- `/api/users` — admin-only user management
+- `/api/analytics/dashboard` — role-aware dashboard metrics and charts
+
+To seed demo users and data:
+
+```bash
+cd backend
+npm run seed:demo
+```
+
+Demo users use `DEMO_PASSWORD` from `backend/.env`, or `DemoPassword123!` when it is not set.
 
 ## Authentication API
 
@@ -107,3 +146,5 @@ Protected routes:
 | 2026-12-05 | Added database, Express app, server, health route, 404 handling, and error middleware | Started the backend application entry flow |
 | 2026-12-05 | Added JWT authentication and protected account routes | Enabled secure registration, login, profile access, and password changes |
 | 2026-12-05 | Restructured project documentation | Added architecture, decision log, task documents, and renamed assistant rules to AGENTS.md |
+| 2026-12-05 | Implemented Company CRUD and admin seeding | Added paginated, filtered company APIs and the admin seed command |
+| 2026-12-05 | Implemented remaining backend modules | Added contacts, leads, activities, campaigns, tasks, notifications, users, analytics, Socket.IO, and demo seeding |

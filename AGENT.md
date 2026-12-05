@@ -31,13 +31,15 @@ After EVERY change (new file, new package, new feature, bug fix, refactor), you 
 ```
 MarketPulse/
 ├── backend/
-│   ├── config/
+│   ├── config/         (db.js)
 │   ├── models/        (User.js, Company.js, Contact.js, Lead.js, Activity.js, Campaign.js, CampaignAccount.js, Task.js, Notification.js)
 │   ├── controllers/
 │   ├── routes/
-│   ├── middleware/
+│   ├── middleware/     (errorHandler.js)
 │   ├── services/
 │   ├── utils/
+│   ├── app.js
+│   ├── server.js
 │   ├── package.json
 │   ├── .env           (never commit)
 │   └── .env.example
@@ -65,7 +67,7 @@ admin, sales_manager, sales_rep, marketing_manager
 - [x] Milestone 0: Setup (folders, git, README, AGENT.md)
 - [x] Milestone 1: Planning, DB design, ER diagram (User and Company models done)
 - [ ] Milestone 2: Frontend setup
-- [ ] Milestone 3: Backend setup
+- [ ] Milestone 3: Backend setup (database connection and Express entry files created)
 - [ ] Milestone 4: Auth & roles
 - [ ] Milestone 5: Contacts, Leads, Activities, Scoring, Campaigns (models created)
 - [ ] Milestone 6: Dashboard, Tasks, Notifications, Socket.IO
@@ -79,6 +81,7 @@ admin, sales_manager, sales_rep, marketing_manager
 - Environment secrets are stored in `backend/.env`; use `backend/.env.example` as the safe template.
 - Mongoose models use CommonJS exports and belong in `backend/models/`.
 - All Mongoose models use timestamps and ObjectId references are used for model relationships.
+- API errors use centralized JSON handling in `backend/middleware/errorHandler.js`.
 
 ## Known Issues
 (None yet)

@@ -44,9 +44,13 @@ Copy `backend/.env.example` to `backend/.env`, then add your MongoDB connection 
 - `backend/models/Notification.js` stores notifications for users.
 
 ## How to Run
-From the `backend/` folder:
-- `npm start` runs the server with Node.js.
-- `npm run dev` runs the server with Nodemon for automatic restarts during development.
+1. Open the `backend/` folder.
+2. Copy `.env.example` to `.env` if needed and confirm `MONGO_URI` is set.
+3. Run `npm start` to start the server with Node.js.
+4. Use `npm run dev` instead to start with Nodemon and enable automatic restarts.
+5. Check the API health endpoint at `http://localhost:5000/api/health`.
+
+The API reads `PORT` from `backend/.env` and uses port `5000` when no port is configured.
 
 ## User Roles
 - Admin
@@ -62,3 +66,4 @@ From the `backend/` folder:
 | 2026-12-05 | Configured backend entry point and start scripts | Added `server.js` as the backend entry point and simplified starting the server |
 | 2026-12-05 | Added environment configuration and database models | Prepared backend settings and Mongoose schemas for users and companies |
 | 2026-12-05 | Added contacts, leads, activities, campaigns, tasks, and notifications models | Completed the main sales and marketing database schema |
+| 2026-12-05 | Added database, Express app, server, health route, 404 handling, and error middleware | Started the backend application entry flow |

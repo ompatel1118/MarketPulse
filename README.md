@@ -52,6 +52,37 @@ Copy `backend/.env.example` to `backend/.env`, then add your MongoDB connection 
 
 The API reads `PORT` from `backend/.env` and uses port `5000` when no port is configured.
 
+## Authentication API
+
+### Register
+`POST http://localhost:5000/api/auth/register`
+
+```json
+{
+  "name": "Jane Smith",
+  "email": "jane@example.com",
+  "password": "secret123"
+}
+```
+
+Public registration always creates a `sales_rep` account.
+
+### Login
+`POST http://localhost:5000/api/auth/login`
+
+```json
+{
+  "email": "jane@example.com",
+  "password": "secret123"
+}
+```
+
+Copy the returned `token` and send it as `Authorization: Bearer <token>` for protected routes.
+
+Protected routes:
+- `GET http://localhost:5000/api/auth/me`
+- `PUT http://localhost:5000/api/auth/change-password`
+
 ## User Roles
 - Admin
 - Sales Manager
@@ -67,3 +98,4 @@ The API reads `PORT` from `backend/.env` and uses port `5000` when no port is co
 | 2026-12-05 | Added environment configuration and database models | Prepared backend settings and Mongoose schemas for users and companies |
 | 2026-12-05 | Added contacts, leads, activities, campaigns, tasks, and notifications models | Completed the main sales and marketing database schema |
 | 2026-12-05 | Added database, Express app, server, health route, 404 handling, and error middleware | Started the backend application entry flow |
+| 2026-12-05 | Added JWT authentication and protected account routes | Enabled secure registration, login, profile access, and password changes |

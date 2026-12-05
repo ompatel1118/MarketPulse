@@ -33,11 +33,11 @@ MarketPulse/
 ├── backend/
 │   ├── config/         (db.js)
 │   ├── models/        (User.js, Company.js, Contact.js, Lead.js, Activity.js, Campaign.js, CampaignAccount.js, Task.js, Notification.js)
-│   ├── controllers/
-│   ├── routes/
-│   ├── middleware/     (errorHandler.js)
+│   ├── controllers/    (authController.js)
+│   ├── routes/         (authRoutes.js)
+│   ├── middleware/     (errorHandler.js, authMiddleware.js)
 │   ├── services/
-│   ├── utils/
+│   ├── utils/          (generateToken.js)
 │   ├── app.js
 │   ├── server.js
 │   ├── package.json
@@ -68,7 +68,7 @@ admin, sales_manager, sales_rep, marketing_manager
 - [x] Milestone 1: Planning, DB design, ER diagram (User and Company models done)
 - [ ] Milestone 2: Frontend setup
 - [ ] Milestone 3: Backend setup (database connection and Express entry files created)
-- [ ] Milestone 4: Auth & roles
+- [ ] Milestone 4: Auth & roles (JWT and auth routes created)
 - [ ] Milestone 5: Contacts, Leads, Activities, Scoring, Campaigns (models created)
 - [ ] Milestone 6: Dashboard, Tasks, Notifications, Socket.IO
 - [ ] Milestone 7: Testing & Deployment
@@ -82,6 +82,8 @@ admin, sales_manager, sales_rep, marketing_manager
 - Mongoose models use CommonJS exports and belong in `backend/models/`.
 - All Mongoose models use timestamps and ObjectId references are used for model relationships.
 - API errors use centralized JSON handling in `backend/middleware/errorHandler.js`.
+- Public registration always assigns the `sales_rep` role; role changes require admin logic.
+- Protected routes use `Authorization: Bearer <token>` and role checks use `authorize(...roles)`.
 
 ## Known Issues
-(None yet)
+(None yet)  

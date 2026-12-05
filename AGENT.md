@@ -38,6 +38,7 @@ MarketPulse/
 │   ├── middleware/
 │   ├── services/
 │   ├── utils/
+│   ├── package.json
 │   ├── .env           (never commit)
 │   └── .env.example
 ├── frontend/          (React app)
@@ -62,17 +63,21 @@ admin, sales_manager, sales_rep, marketing_manager
 
 ## Current Progress
 - [x] Milestone 0: Setup (folders, git, README, AGENT.md)
-- [ ] Milestone 1: Planning, DB design, ER diagram (User and Company models done)
+- [x] Milestone 1: Planning, DB design, ER diagram (User and Company models done)
 - [ ] Milestone 2: Frontend setup
 - [ ] Milestone 3: Backend setup
 - [ ] Milestone 4: Auth & roles
 - [ ] Milestone 5: Contacts, Leads, Activities, Scoring, Campaigns
 - [ ] Milestone 6: Dashboard, Tasks, Notifications, Socket.IO
 - [ ] Milestone 7: Testing & Deployment
+- Backend setup in progress: backend package entry point and run scripts configured.
 
 ## Decisions & Conventions
 - Backend uses CommonJS (`require`), not ES modules.
 - Passwords use `select: false` so they are not returned in API responses.
+- The backend entry point is `backend/server.js`; use `npm start` for Node.js or `npm run dev` for Nodemon.
+- Environment secrets are stored in `backend/.env`; use `backend/.env.example` as the safe template.
+- Mongoose models use CommonJS exports and belong in `backend/models/`.
 
 ## Known Issues
 (None yet)

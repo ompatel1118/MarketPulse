@@ -20,14 +20,26 @@ MarketPulse helps businesses find potential customer companies, track their acti
 ```
 MarketPulse/
 ├── backend/
+│   ├── .env
+│   ├── .env.example
+│   ├── models/        (User.js, Company.js)
 ├── frontend/
 ├── docs/
 ├── README.md
 └── AGENT.md
 ```
 
+## Environment Configuration
+Copy `backend/.env.example` to `backend/.env`, then add your MongoDB connection string and JWT secret. Never commit `backend/.env`.
+
+## Database Models
+- `backend/models/User.js` stores sales and marketing users, including their role and active status.
+- `backend/models/Company.js` stores company details, sales status, intent score, and the assigned user.
+
 ## How to Run
-(Will be added after setup is complete)
+From the `backend/` folder:
+- `npm start` runs the server with Node.js.
+- `npm run dev` runs the server with Nodemon for automatic restarts during development.
 
 ## User Roles
 - Admin
@@ -40,3 +52,5 @@ MarketPulse/
 |---|---|---|
 | 2026-12-05 | Project created, folders and git initialised | Starting the project |
 | 2026-12-05 | Added README.md and AGENT.md | Documentation and AI rules |
+| 2026-12-05 | Configured backend entry point and start scripts | Added `server.js` as the backend entry point and simplified starting the server |
+| 2026-12-05 | Added environment configuration and database models | Prepared backend settings and Mongoose schemas for users and companies |

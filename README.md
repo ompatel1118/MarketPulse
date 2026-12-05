@@ -22,7 +22,7 @@ MarketPulse/
 ├── backend/
 │   ├── .env
 │   ├── .env.example
-│   ├── models/        (User.js, Company.js)
+│   ├── models/        (User, Company, Contact, Lead, Activity, Campaign, CampaignAccount, Task, Notification)
 ├── frontend/
 ├── docs/
 ├── README.md
@@ -35,6 +35,13 @@ Copy `backend/.env.example` to `backend/.env`, then add your MongoDB connection 
 ## Database Models
 - `backend/models/User.js` stores sales and marketing users, including their role and active status.
 - `backend/models/Company.js` stores company details, sales status, intent score, and the assigned user.
+- `backend/models/Contact.js` stores people linked to companies.
+- `backend/models/Lead.js` stores sales opportunities, status, notes, and follow-up information.
+- `backend/models/Activity.js` stores website visitor events used for intent scoring.
+- `backend/models/Campaign.js` stores campaign settings and target criteria.
+- `backend/models/CampaignAccount.js` links campaigns to target companies.
+- `backend/models/Task.js` stores assigned work and due dates.
+- `backend/models/Notification.js` stores notifications for users.
 
 ## How to Run
 From the `backend/` folder:
@@ -54,3 +61,4 @@ From the `backend/` folder:
 | 2026-12-05 | Added README.md and AGENT.md | Documentation and AI rules |
 | 2026-12-05 | Configured backend entry point and start scripts | Added `server.js` as the backend entry point and simplified starting the server |
 | 2026-12-05 | Added environment configuration and database models | Prepared backend settings and Mongoose schemas for users and companies |
+| 2026-12-05 | Added contacts, leads, activities, campaigns, tasks, and notifications models | Completed the main sales and marketing database schema |

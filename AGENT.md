@@ -32,7 +32,7 @@ After EVERY change (new file, new package, new feature, bug fix, refactor), you 
 MarketPulse/
 ├── backend/
 │   ├── config/
-│   ├── models/        (User.js, Company.js)
+│   ├── models/        (User.js, Company.js, Contact.js, Lead.js, Activity.js, Campaign.js, CampaignAccount.js, Task.js, Notification.js)
 │   ├── controllers/
 │   ├── routes/
 │   ├── middleware/
@@ -67,7 +67,7 @@ admin, sales_manager, sales_rep, marketing_manager
 - [ ] Milestone 2: Frontend setup
 - [ ] Milestone 3: Backend setup
 - [ ] Milestone 4: Auth & roles
-- [ ] Milestone 5: Contacts, Leads, Activities, Scoring, Campaigns
+- [ ] Milestone 5: Contacts, Leads, Activities, Scoring, Campaigns (models created)
 - [ ] Milestone 6: Dashboard, Tasks, Notifications, Socket.IO
 - [ ] Milestone 7: Testing & Deployment
 - Backend setup in progress: backend package entry point and run scripts configured.
@@ -78,6 +78,7 @@ admin, sales_manager, sales_rep, marketing_manager
 - The backend entry point is `backend/server.js`; use `npm start` for Node.js or `npm run dev` for Nodemon.
 - Environment secrets are stored in `backend/.env`; use `backend/.env.example` as the safe template.
 - Mongoose models use CommonJS exports and belong in `backend/models/`.
+- All Mongoose models use timestamps and ObjectId references are used for model relationships.
 
 ## Known Issues
 (None yet)

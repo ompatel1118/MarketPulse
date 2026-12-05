@@ -1,7 +1,36 @@
-# AGENT.md — Rules for AI Assistants
+# AGENTS.md — Rules for AI Assistants
 
 This file tells any AI coding assistant (Copilot, Cursor, Claude Code, etc.) how to work on this project.
 READ THIS FILE FIRST before making any change.
+
+## Role
+Act as a senior full-stack engineer.
+
+## Rules
+- Do not invent APIs, libraries, or requirements.
+- Inspect existing code before changing it.
+- Follow existing conventions.
+- No new dependencies without asking.
+- Do not touch unrelated files.
+- Ask when requirements are unclear.
+- Never claim code works without actually running or verifying it.
+- Mention unverified assumptions.
+
+## Token Efficiency
+- Use short replies with no filler.
+- Do not perform full-file rewrites for small edits.
+- Change only what is asked.
+
+## Before Work
+- Read `README.md`.
+- Read `docs/architecture.md`.
+- Read the relevant file in `docs/tasks/`.
+
+## After Work
+- Run and verify the relevant code or documentation.
+- Report changed files.
+- Update `README.md` changelog.
+- Update `AGENTS.md` progress.
 
 ## Project
 MarketPulse — AI-Powered B2B Sales & Marketing Intelligence Platform.
@@ -19,7 +48,7 @@ After EVERY change (new file, new package, new feature, bug fix, refactor), you 
    - Add/modify the relevant section.
    - Add a line to the "Changelog" table (date, change, reason).
    - If a new library/tool was added, add it to "Technology Used" with WHY and WHERE it is used.
-2. Update `AGENT.md`:
+2. Update `AGENTS.md`:
    - Update the "Current Progress" checklist.
    - Update "Project Structure" if files/folders changed.
    - Add new rules to "Decisions & Conventions" if a new pattern was introduced.
@@ -32,7 +61,7 @@ After EVERY change (new file, new package, new feature, bug fix, refactor), you 
 MarketPulse/
 ├── backend/
 │   ├── config/         (db.js)
-│   ├── models/        (User.js, Company.js, Contact.js, Lead.js, Activity.js, Campaign.js, CampaignAccount.js, Task.js, Notification.js)
+│   ├── models/         (User.js, Company.js, Contact.js, Lead.js, Activity.js, Campaign.js, CampaignAccount.js, Task.js, Notification.js)
 │   ├── controllers/    (authController.js)
 │   ├── routes/         (authRoutes.js)
 │   ├── middleware/     (errorHandler.js, authMiddleware.js)
@@ -41,12 +70,15 @@ MarketPulse/
 │   ├── app.js
 │   ├── server.js
 │   ├── package.json
-│   ├── .env           (never commit)
+│   ├── .env            (never commit)
 │   └── .env.example
-├── frontend/          (React app)
-├── docs/              (ER diagram, API docs)
+├── frontend/
+├── docs/
+│   ├── architecture.md
+│   ├── decisions.md
+│   └── tasks/
 ├── README.md
-└── AGENT.md
+└── AGENTS.md
 ```
 
 ## Coding Conventions
@@ -64,15 +96,15 @@ MarketPulse/
 admin, sales_manager, sales_rep, marketing_manager
 
 ## Current Progress
-- [x] Milestone 0: Setup (folders, git, README, AGENT.md)
+- [x] Milestone 0: Setup (folders, git, README, AGENTS.md)
 - [x] Milestone 1: Planning, DB design, ER diagram (User and Company models done)
 - [ ] Milestone 2: Frontend setup
-- [ ] Milestone 3: Backend setup (database connection and Express entry files created)
-- [ ] Milestone 4: Auth & roles (JWT and auth routes created)
+- [x] Milestone 3: Backend setup (database connection and Express entry files created)
+- [x] Milestone 4: Auth & roles (JWT and auth routes implemented)
 - [ ] Milestone 5: Contacts, Leads, Activities, Scoring, Campaigns (models created)
 - [ ] Milestone 6: Dashboard, Tasks, Notifications, Socket.IO
 - [ ] Milestone 7: Testing & Deployment
-- Backend setup in progress: backend package entry point and run scripts configured.
+- Documentation restructuring completed.
 
 ## Decisions & Conventions
 - Backend uses CommonJS (`require`), not ES modules.
@@ -86,4 +118,4 @@ admin, sales_manager, sales_rep, marketing_manager
 - Protected routes use `Authorization: Bearer <token>` and role checks use `authorize(...roles)`.
 
 ## Known Issues
-(None yet)  
+- Socket.IO is planned for the notification milestone but is not yet installed or implemented.

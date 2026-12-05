@@ -26,8 +26,15 @@ MarketPulse/
 ├── frontend/
 ├── docs/
 ├── README.md
-└── AGENT.md
+└── AGENTS.md
 ```
+
+## Documentation
+- [Architecture](docs/architecture.md)
+- [Decision Log](docs/decisions.md)
+- [Authentication Task](docs/tasks/authentication.md)
+- [Company CRUD Task](docs/tasks/companies.md)
+- [AI Assistant Rules](AGENTS.md)
 
 ## Environment Configuration
 Copy `backend/.env.example` to `backend/.env`, then add your MongoDB connection string and JWT secret. Never commit `backend/.env`.
@@ -93,9 +100,10 @@ Protected routes:
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-05 | Project created, folders and git initialised | Starting the project |
-| 2026-12-05 | Added README.md and AGENT.md | Documentation and AI rules |
+| 2026-12-05 | Added README.md and AGENTS.md | Documentation and AI rules |
 | 2026-12-05 | Configured backend entry point and start scripts | Added `server.js` as the backend entry point and simplified starting the server |
 | 2026-12-05 | Added environment configuration and database models | Prepared backend settings and Mongoose schemas for users and companies |
 | 2026-12-05 | Added contacts, leads, activities, campaigns, tasks, and notifications models | Completed the main sales and marketing database schema |
 | 2026-12-05 | Added database, Express app, server, health route, 404 handling, and error middleware | Started the backend application entry flow |
 | 2026-12-05 | Added JWT authentication and protected account routes | Enabled secure registration, login, profile access, and password changes |
+| 2026-12-05 | Restructured project documentation | Added architecture, decision log, task documents, and renamed assistant rules to AGENTS.md |

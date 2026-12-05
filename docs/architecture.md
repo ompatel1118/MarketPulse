@@ -1,0 +1,70 @@
+# Architecture
+
+## Overview
+MarketPulse uses a React frontend, an Express and Node.js backend, and MongoDB through Mongoose.
+
+- React.js is the planned frontend.
+- Express.js exposes REST APIs in `backend/routes/`.
+- Mongoose models in `backend/models/` represent users, companies, contacts, leads, activities, campaigns, tasks, and notifications.
+- MongoDB Atlas is the intended hosted MongoDB environment. The current `.env` contains a local MongoDB URI for development.
+- JWT middleware protects account routes.
+- Socket.IO is planned for real-time notifications but is not currently implemented.
+
+## Current Backend Structure
+
+```
+backend/
+├── config/db.js
+├── models/
+├── controllers/
+│   └── authController.js
+├── routes/
+│   └── authRoutes.js
+├── middleware/
+│   ├── authMiddleware.js
+│   └── errorHandler.js
+├── utils/
+│   └── generateToken.js
+├── app.js
+├── server.js
+├── .env
+└── .env.example
+```
+
+## Decisions
+
+### JWT Authentication
+- **Decision:** Use JSON Web Tokens for authentication and store the signing secret in `JWT_SECRET`.
+- **Reason:** JWTs provide stateless API authentication and fit protected Express routes.
+- **Alternatives:** Server-side sessions or third-party identity providers.
+- **Trade-offs:** Tokens need secure storage and invalidation is more complex than server-side sessions.
+
+### bcryptjs
+- **Decision:** Hash passwords with bcryptjs before saving users.
+- **Reason:** It provides password hashing for the Node.js backend and is already installed.
+- **Alternatives:** Node.js `crypto` or another password-hashing package.
+- **Trade-offs:** bcrypt hashing is intentionally slow and requires tuning for server resources.
+
+### CommonJS
+- **Decision:** Use CommonJS imports and exports throughout the backend.
+- **Reason:** It matches the project's existing JavaScript convention and Node.js modules.
+- **Alternatives:** Native ES modules or a TypeScript setup.
+- **Trade-offs:** CommonJS differs from browser ES module syntax but keeps the backend consistent.
+
+### MongoDB Atlas
+- **Decision:** Use MongoDB as the database, with MongoDB Atlas as the intended hosted deployment.
+- **Reason:** The project uses Mongoose and needs a managed MongoDB environment for deployed use.
+- **Alternatives:** A local MongoDB server or a relational database.
+- **Trade-offs:** MongoDB Atlas requires network and credential configuration; local development is simpler with a local URI.
+
+### Backend-Only Intent Scoring
+- **Decision:** Calculate intent scores only in backend services.
+- **Reason:** The project convention requires server-controlled scoring.
+- **Alternatives:** Frontend calculation or a separate analytics service.
+- **Trade-offs:** Backend calculation protects the rules but requires activity events to reach the API.
+
+### Socket.IO for Notifications
+- **Decision:** Socket.IO is planned for real-time notifications.
+- **Reason:** The project roadmap includes live notifications and Socket.IO as a future milestone.
+- **Alternatives:** HTTP polling or server-sent events.
+- **Trade-offs:** Socket.IO adds connection management and deployment complexity but provides real-time delivery.

@@ -15,12 +15,19 @@ const leadNoteSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const leadStatusSchema = new mongoose.Schema({
+  status: { type: String, enum: ['New', 'Contacted', 'Qualified', 'Proposal', 'Negotiation', 'Converted', 'Lost'], required: true },
+  changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  changedAt: { type: Date, default: Date.now }
+}, { _id: true });
+
 const leadSchema = new mongoose.Schema(
   {
     title: {
       type: String,
       required: true
     },
+    description: { type: String, maxlength: 2000 },
     companyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Company',
@@ -53,6 +60,7 @@ const leadSchema = new mongoose.Schema(
       default: 'Manual'
     },
     notes: [leadNoteSchema],
+    statusHistory: { type: [leadStatusSchema], default: [] },
     followUpDate: Date,
     convertedAt: Date,
     createdBy: {

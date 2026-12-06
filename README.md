@@ -3,8 +3,64 @@
 
 AI-Powered B2B Sales & Marketing Intelligence Platform built with the MERN stack.
 
-## What is this project?
-MarketPulse helps businesses find potential customer companies, track their activity, calculate a buying intent score, and prioritize sales leads. Inspired by Demandbase.
+## Project Overview
+MarketPulse is a MERN-based B2B sales and marketing intelligence application. It helps teams manage target companies and contacts, capture engagement activity, calculate buying intent scores, run account campaigns, assign follow-up tasks, receive notifications, and review role-aware analytics.
+
+## Problem Statement
+Sales and marketing teams often store prospect information across separate tools and cannot quickly identify which accounts are ready for follow-up. MarketPulse provides one workspace for account data, engagement signals, lead progress, campaign targets, and team tasks.
+
+## Assessment Features
+- JWT authentication and role-based authorization.
+- Company, contact, lead, activity, campaign, task, notification, and user management.
+- Backend intent-score calculation from tracked activities.
+- Sales and marketing dashboards with role-aware analytics.
+- Real-time notification delivery with Socket.IO.
+- MongoDB persistence through Mongoose.
+
+## Prerequisites
+- Node.js and npm.
+- MongoDB local instance or MongoDB Atlas account.
+- Git.
+- A modern browser.
+
+## Planned Installation
+```bash
+git clone <repository-url>
+cd MarketPulse
+
+cd backend
+npm install
+cp .env.example .env
+
+cd ../frontend
+npm install
+```
+
+Set the required values in `backend/.env` before starting the servers.
+
+## Planned Running Instructions
+Start the backend:
+
+```bash
+cd backend
+npm start
+```
+
+For backend development with automatic restarts:
+
+```bash
+cd backend
+npm run dev
+```
+
+Start the frontend in a separate terminal:
+
+```bash
+cd frontend
+npm run dev
+```
+
+The API health endpoint is planned to remain at `http://localhost:5000/api/health`. Vite prints the frontend local URL in the terminal.
 
 ## Technology Used
 | Technology | Why we use it | Where we use it |
@@ -14,6 +70,8 @@ MarketPulse helps businesses find potential customer companies, track their acti
 | MongoDB | Store data (companies, leads, etc.) | Database |
 | Mongoose | Define schemas for MongoDB | Backend/models |
 | React.js | Build the user interface | Frontend |
+| React Router | Handle frontend navigation and route placeholders | Frontend/src/routes |
+| Tailwind CSS 4 | Provide the existing utility styling foundation alongside shared component CSS | Frontend/src |
 | Git/GitHub | Version control | Whole project |
 | Socket.IO | Real-time notifications | Backend notification rooms |
 
@@ -32,7 +90,10 @@ MarketPulse/
 
 ## Documentation
 - [Architecture](docs/architecture.md)
+- [Database Design](docs/database-design.md)
+- [Development Plan](docs/development-plan.md)
 - [Decision Log](docs/decisions.md)
+- [Setup Task](docs/tasks/task-01-setup.md)
 - [Authentication Task](docs/tasks/authentication.md)
 - [Company CRUD Task](docs/tasks/companies.md)
 - [Contacts Task](docs/tasks/contacts.md)
@@ -46,9 +107,21 @@ MarketPulse/
 - [AI Assistant Rules](AGENTS.md)
 
 ## Environment Configuration
-Copy `backend/.env.example` to `backend/.env`, then add your MongoDB connection string and JWT secret. Never commit `backend/.env`.
+Copy `backend/.env.example` to `backend/.env`, then set its values. Never commit `backend/.env`.
+
+| Variable | Purpose |
+|---|---|
+| `PORT` | Express server port; defaults to `5000` |
+| `MONGODB_URI` | MongoDB Atlas connection string |
+| `CORS_ORIGIN` | Comma-separated local/frontend origins |
+| `JWT_SECRET` | Secret used to sign authentication JWTs |
+| `ADMIN_EMAIL` | Initial admin account email |
+| `ADMIN_PASSWORD` | Initial admin account password |
+| `DEMO_PASSWORD` | Password used by demo users |
 
 ## Database Models
+The application uses MongoDB collections through Mongoose. See [Database Design](docs/database-design.md) for fields, relationships, indexes, validation, and unresolved decisions.
+
 - `backend/models/User.js` stores sales and marketing users, including their role and active status.
 - `backend/models/Company.js` stores company details, sales status, intent score, and the assigned user.
 - `backend/models/Contact.js` stores people linked to companies.
@@ -61,12 +134,12 @@ Copy `backend/.env.example` to `backend/.env`, then add your MongoDB connection 
 
 ## How to Run
 1. Open the `backend/` folder.
-2. Copy `.env.example` to `.env` if needed and confirm `MONGO_URI` is set.
-3. Run `npm start` to start the server with Node.js.
-4. Use `npm run dev` instead to start with Nodemon and enable automatic restarts.
-5. Check the API health endpoint at `http://localhost:5000/api/health`.
+2. Copy `.env.example` to `.env` and set `MONGODB_URI` and `JWT_SECRET`.
+3. Run `npm start`, or use `npm run dev` for Nodemon.
+4. Check the API health endpoint at `http://localhost:5000/api/health`.
+5. Start the frontend with `npm run dev`.
 
-The API reads `PORT` from `backend/.env` and uses port `5000` when no port is configured.
+The API reads `PORT` and `MONGODB_URI` from `backend/.env` and uses port `5000` when no port is configured. On 2026-12-05, a Mongoose connection authenticated to Atlas, an admin ping succeeded, and the running `GET /api/health` endpoint reported `database: connected`. Earlier DNS timeout and blocked-loopback notes are historical; this check confirms current connectivity, not every API feature.
 
 To create or update the admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env`, then run:
 
@@ -135,6 +208,148 @@ Protected routes:
 - Sales Representative
 - Marketing Manager
 
+## Current Project Status
+- Backend setup, authentication, domain models, REST modules, analytics, seed utilities, and Socket.IO integration are implemented.
+- Frontend F02 design system is implemented and browser-verified. The F03 responsive application shell is implemented with grouped navigation, breadcrumbs, global search preview, profile menu preview, and module placeholders.
+- F01/F02 foundation, F03 shell, F04 authentication previews, F05 dashboard, F06 Companies UI, F07 Contacts UI, F08 Leads UI, and F09 Campaigns UI are implemented. Tasks, analytics, notifications, and settings remain placeholder pages; authentication screens are not connected to backend services.
+- F04 adds frontend-only login, registration, and password-recovery previews. Forms validate locally and explicitly state that no login, account creation, or reset email took place.
+- Frontend production build and lint pass. The carried Fast Refresh warning in `AuthContext.jsx` was resolved in F05 by moving the hook out of the provider module.
+- Backend startup reaches its listen step without waiting for MongoDB; health HTTP response verification is blocked by sandbox loopback restrictions.
+- Planning and documentation baseline is available.
+- Atlas connectivity was verified on 2026-12-05 by authenticated Mongoose connection, database ping, and `GET /api/health` (`database: connected`). Frontend F09 made no database or API requests.
+- Production deployment configuration is pending.
+- F09 is complete with known issues. F10 has not started.
+
+### Frontend architecture and routes
+- `frontend/src/layouts/AppLayout.jsx` owns the responsive shell and sidebar state. `Sidebar.jsx` owns grouped route links; `Topbar.jsx` owns breadcrumbs, search preview, notifications access, and the profile menu preview.
+- `frontend/src/routes/navigation.js` is the shared source for sidebar groups, route labels, and breadcrumb metadata. `/dashboard` renders F05, `/companies` and `/companies/:companyId` render F06, `/contacts` and `/contacts/:contactId` render F07, and `/leads` and `/leads/:leadId` render F08, and `/campaigns` and `/campaigns/:campaignId` render F09. Remaining planned modules use reusable placeholder screens.
+- `/` redirects to `/dashboard`. Sidebar routes are `/dashboard`, `/companies`, `/contacts`, `/leads`, `/tasks`, `/campaigns`, `/analytics`, `/notifications`, and `/settings`. The profile menu links to `/profile` and `/settings`; `/design-system` keeps the F02 component showcase available. Unknown paths show a not-found screen.
+- Tasks, analytics, notifications, and settings remain navigation scaffolds. Search and profile actions are previews. F04 authentication forms validate locally and do not authenticate users or create accounts. F05–F08 business data is illustrative and local; no API, database, or Socket.IO request is active for these pages.
+
+### F05 dashboard
+- `/dashboard` renders the first product page with six illustrative KPI cards, four Recharts visualizations, a high-intent companies table, and a recent activity panel.
+- Mock values and records are maintained separately in `frontend/src/data/dashboardData.js`. The page labels all content as illustrative and makes no API or Socket.IO requests.
+- The lead generation time-range selector changes the chart's illustrative local dataset. Links navigate to existing module routes; no refresh or business action is presented as working.
+- Chart components are lazy-loaded in `frontend/src/components/dashboard/DashboardCharts.jsx`, keeping the initial JavaScript bundle below Vite's chunk warning threshold. Recharts transitions are disabled so the charts show their data immediately.
+- The dashboard uses the shared `MetricCard`, `Table`, `Badge`, `PageHeader`, and `EmptyState` patterns. The account table scrolls inside its own container on narrow screens.
+
+### F05 verification and issue register
+- No frontend-specific F01-F04 task files exist under `docs/tasks/`; phase history is maintained here and in AGENTS.md.
+- Baseline: `npm.cmd run lint` reported the carried warning in `AuthContext.jsx:44`; the production build passed. Baseline worktree also had unrelated backend and planning-document changes, which were left untouched. The Vite app already answered HTTP 200 at port 5173 and was reused; no second server or lock-file cleanup was attempted.
+- `npm.cmd run lint` now passes with no warnings. The warning was resolved by separating `useAuth` from the provider module. `npm.cmd run build` passes without a chunk-size warning; chart code is a 481.64 kB lazy chunk and the main JS bundle is 305.25 kB.
+- Edge browser checks at 1440px, 900px, and 390px confirmed the dashboard heading, six KPI cards, four charts, four table rows, five activity entries, responsive chart rendering, no page-level horizontal overflow, and contained table scrolling at tablet/mobile widths.
+
+## F06 Companies management UI
+- `/companies` provides a local illustrative company list with summary cards, search by name/industry/location, status and industry filters, intent/activity/name sorting, and five-row pagination. The list includes view, edit, and delete actions.
+- `/companies/:companyId` displays a company overview, contacts, and recent activity. The Companies route layout owns in-memory records so edits remain visible while navigating between the list and detail views.
+- Add/edit forms validate required fields and website URLs. Delete uses a confirmation dialog. These actions update only browser memory; the initial illustrative records and local edits reset on reload. No API, database, or Socket.IO requests are used.
+- The initial dataset uses fictional `.example` websites and is labeled illustrative in the interface. Company scores are display-only; frontend code does not calculate backend intent scores.
+- F06 reuses shared table, modal, confirmation dialog, pagination, badge, search, select, and toast components. No dependency was added.
+- Verification: `npm.cmd run lint` passes with no warnings; `npm.cmd run build` passes. Manual Edge checks confirmed local add (including required and URL validation), edit, detail navigation with list state retained, search, filters, sorting, pagination, and responsive layout at desktop/tablet/mobile widths. Browser regression checks covered dashboard/auth/design-system navigation; no browser console errors were reported. No automated frontend test runner is configured.
+
+### F06 issue register and carry-forward items
+- Medium / Deferred: auth forms remain local previews; login/registration API integration and mapping first/last/company fields to the API `name` field are outstanding.
+- Medium / Deferred: backend password recovery and email delivery are not implemented.
+- Medium / Deferred: product modules other than Dashboard and Companies remain placeholders.
+- Low / Unresolved tooling: no automated frontend test runner is configured.
+- Historical F06 note: Atlas verification had not succeeded during that phase. A later authenticated connection, ping, and health check confirmed connectivity on 2026-12-05; feature endpoints remain separately unverified.
+- Pre-existing backend and planning-document worktree changes were preserved and left outside F06.
+
+## F07 Contacts management UI and issue recovery
+- `/contacts` provides four data-derived summary cards, a searchable contact table, company/status/location filters, name/company/activity sorting, filter reset, and five-row pagination. Search includes contact name, email, job title, and associated company name.
+- `/contacts/:contactId` displays contact information, status, notes, company industry/location, and clearly labeled illustrative interactions. Contact rows link to company details; company detail contact lists now link back to contact details.
+- Add/edit forms collect first and last name, job title, email, phone, company, location, status, and notes. Required fields and email format are validated inline; phone is optional and validates common international/national characters. Delete requires confirmation. Local changes update the in-memory list and data-derived KPIs; they reset on full reload.
+- `frontend/src/data/contactsData.js` derives fictional contact profiles from F06 company examples and stores relationships by stable `companyId`. `frontend/src/layouts/SalesDataLayout.jsx` owns shared in-memory company/contact state so local company edits, additions, and removals are reflected in contact selection and related views. A missing company displays a safe fallback. Company deletion does not cascade to contacts.
+- All contact names, addresses, companies, dates, phone numbers, and interactions are illustrative demo content. F07 makes no API, MongoDB, authentication, or Socket.IO requests. No dependency was added.
+- Files created: `frontend/src/data/contactsData.js`, `frontend/src/utils/contactUtils.js`, `frontend/src/layouts/SalesDataLayout.jsx`, `frontend/src/layouts/ContactManagementLayout.jsx`, `frontend/src/components/contacts/ContactForm.jsx`, `frontend/src/pages/ContactsPage.jsx`, and `frontend/src/pages/ContactDetailPage.jsx`.
+- Files modified: `frontend/src/App.css`, `frontend/src/routes/AppRoutes.jsx`, `frontend/src/routes/navigation.js`, `frontend/src/layouts/Topbar.jsx`, `frontend/src/layouts/Sidebar.jsx`, `frontend/src/layouts/CompanyManagementLayout.jsx`, and `frontend/src/pages/CompanyDetailPage.jsx`.
+- `npm.cmd run lint` passes without warnings; `npm.cmd run build` passes (668 modules, 349.02 kB main JS and 481.64 kB lazy dashboard charts, no chunk warning).
+- Headless Edge checks covered 1440px desktop, 900px tablet, and 390px mobile. Contacts list and detail had no page-level horizontal overflow; the wide table scrolls within its own container. The mobile add form stays within the viewport and can scroll internally. Contact create/edit/delete, validation, company filtering, email search, sorting, pagination, confirmation cancel/confirm, and contact↔company detail navigation were exercised. Browser monitoring recorded no console errors, failed requests, or `/api/` requests.
+- Regression checks confirmed dashboard 6 KPI cards, 4 charts and working range selector; F02 showcase dropdown/modal Escape and focus restoration; F03 mobile drawer Escape and unknown-route handling; F04 login/register/recovery routes, local validation and password visibility; and F06 company list/detail routes. After the shared-state move, Companies add/edit/detail/delete and delete cancel were rerun; a locally added company also appeared in the Contact company selector. Authentication remains unintegrated.
+
+## F08 Leads management UI and issue recovery
+- `/leads` provides five data-derived summary cards, search, company/status/source/representative/intent filters, sorting, reset, five-row pagination, and status updates. Rows link to existing company/contact details and the new `/leads/:leadId` page.
+- Add/edit forms validate lead details and require the selected contact to belong to the selected company. Contact selection can fill email and phone; switching company clears an incompatible contact and linked values. Deletion uses a confirmation dialog.
+- Lead details show company/contact references, status history, notes, illustrative activity, and intent category. Missing relationships show a readable fallback.
+- New files: `frontend/src/data/leadOptions.js`, `frontend/src/data/leadsData.js`, `frontend/src/utils/leadUtils.js`, `frontend/src/layouts/LeadManagementLayout.jsx`, `frontend/src/components/leads/LeadForm.jsx`, `frontend/src/pages/LeadsPage.jsx`, and `frontend/src/pages/LeadDetailPage.jsx`.
+- Updated files: `frontend/src/layouts/SalesDataLayout.jsx`, `frontend/src/routes/AppRoutes.jsx`, `frontend/src/routes/navigation.js`, and `frontend/src/App.css`.
+- Demo leads reference shared company/contact IDs and reset on full page reload along with local edits. Their scores are calculated from fictional activity events in the frontend as an illustrative preview only; production intent scoring remains a backend responsibility. No API, authentication, MongoDB, or Socket.IO calls were added, and no dependency was installed.
+- Verification: `npm.cmd run lint` and `npm.cmd run build` pass. Headless Edge checked lead create/edit/delete, validation, company/contact selection, status update, detail/history, keyboard Escape, page-level overflow, and contained table scrolling at desktop/tablet/mobile widths. F01–F07 routes were revisited; no `/api/` requests occurred. The project has no automated frontend test runner.
+
+### Current issue register after F08
+| Severity | Status | Issue | Reason / next action |
+|---|---|---|---|
+| Medium | Deferred | F04 auth previews are not connected; registration fields are first/last/company while the API expects `name`, `email`, and `password`. | Keep the explicit preview until API mapping and auth integration are agreed. |
+| Medium | Deferred | Password recovery API and email delivery are not implemented. | Define and build a backend recovery flow before enabling reset requests. |
+| Medium | Known frontend limitation | Company and contact CRUD is browser-memory-only and resets on full reload; deleting a company does not cascade to contacts. | Connect to authorized APIs in a later integration phase and define archive/delete behavior. |
+| Medium | Deferred | Tasks, analytics, notifications, and settings remain placeholders. | Implement in their planned frontend phases. |
+| Low | Unresolved | No automated frontend test runner is configured. | The package exposes lint/build only; choose a test approach in the testing phase. |
+| Medium | Resolved (connectivity) | Earlier README and backend notes gave conflicting Atlas status. | On 2026-12-05, authenticated Mongoose ping and `/api/health` both confirmed connection. Feature-specific API checks remain pending. |
+| N/A | Preserved | Backend and planning-document worktree changes predate F07. | They were inspected and left untouched. |
+
+The earlier Fast Refresh lint warning and Recharts chunk-size warning were fixed in F05. No paused or blocked frontend tasks were found in the reviewed phase notes. F08 browser checks covered the new lead flow and routes; app page dimensions and the table's internal scroll were checked at 1440px, 900px, and 390px. The phase status is **Completed with known issues** because deferred integrations and test tooling remain outstanding.
+
+## F09 Campaign management UI and issue recovery
+- `/campaigns` provides illustrative summary cards, search, status and industry filters, sorting, reset, pagination, local create/edit/delete, and campaign status changes. `/campaigns/:campaignId` shows criteria, date range, stable company-ID associations, account status, status history, and activity history.
+- Campaign records follow the existing Campaign model fields; linked target companies are maintained as CampaignAccount-style records. Missing company references are handled safely. Campaign form validation checks required fields, supported statuses/sizes, score bounds, date order, and valid company references.
+- Data and edits are frontend-only, in memory, clearly illustrative, and reset on reload. No campaign is launched or sent. No dependency, API, auth, MongoDB, or Socket.IO request was added.
+- F08 recovery: demo lead intent scores are now calculated from the fictional activity entries using the documented event weights and 100-point cap. This is a frontend preview for sample records only; production intent scoring stays backend-owned.
+- Files created: `frontend/src/data/campaignOptions.js`, `frontend/src/data/campaignsData.js`, `frontend/src/utils/campaignUtils.js`, `frontend/src/layouts/CampaignManagementLayout.jsx`, `frontend/src/components/campaigns/CampaignForm.jsx`, `frontend/src/pages/CampaignsPage.jsx`, and `frontend/src/pages/CampaignDetailPage.jsx`.
+- Files updated: `frontend/src/utils/leadUtils.js`, `frontend/src/data/leadsData.js`, `frontend/src/pages/LeadDetailPage.jsx`, `frontend/src/layouts/SalesDataLayout.jsx`, `frontend/src/routes/AppRoutes.jsx`, `frontend/src/routes/navigation.js`, `frontend/src/layouts/Sidebar.jsx`, `frontend/src/layouts/Topbar.jsx`, and `frontend/src/App.css`.
+- Existing Edge checks verified campaign totals, filters, pagination, create/date validation, local status/edit/delete flows, details, account status, and intent-score calculations. The frontend has no automated test runner. F09 did not verify Atlas; a later 2026-12-05 check confirmed connectivity and reconciled the historical reports.
+- Remaining: auth integration and password recovery, Companies/Contacts/Leads persistence and company-delete relationship policy, Tasks, Analytics, Notifications, Settings, automated test tooling, and feature-specific API verification.
+
+## Changelog
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-05 | Added the F06 local Companies management and detail UI, validation, and verification notes. | Provide a reusable frontend company workflow while backend integration remains out of scope. |
+
+At F06 completion, Contacts was the next recommendation. F07, F08, and F09 have since completed; F10 has not started.
+- Checked the chart range selector, chart tooltip, active sidebar route, mobile drawer Escape behavior, profile dropdown Escape behavior, design-system dropdown and modal Escape handling, Companies placeholder, unknown route, and F04 auth layouts and form errors. Browser console reported no errors.
+- No automated frontend test script is defined in `frontend/package.json`; the available project checks are lint and build, with manual browser regression through Edge DevTools Protocol.
+
+| Severity | Status | Issue | Evidence / next action |
+|---|---|---|---|
+| Low | Fixed | Fast Refresh warning in `frontend/src/context/AuthContext.jsx:44`. | Moved the context object and `useAuth` hook into separate modules; `npm.cmd run lint` now passes without warnings. |
+| Low | Fixed | Initial eager Recharts import exceeded Vite's 500 kB chunk warning threshold. | Lazy-loaded the dashboard chart module; the final build emits a 481.64 kB chart chunk without the warning. |
+| Medium | Deferred | Auth UI is not connected to backend services; registration asks for first/last/company while the API accepts `name`, `email`, and `password`. | F04 frontend-only scope. Agree on field mapping and auth integration before connecting forms. |
+| Medium | Deferred | Password recovery endpoint and email delivery are not implemented. | F04 scope. Define a backend recovery flow before enabling reset requests. |
+| Medium | Deferred | Some planned modules remain F03 placeholders. | Tasks, analytics, notifications, and settings need their planned frontend pages. |
+| Low | Unresolved (tooling) | No automated frontend test runner is configured. | Browser regression was manual; select a test approach in the testing phase. |
+| Medium | Unresolved (documentation) | Backend verification status differs across project notes. | A historical README connected claim conflicts with `docs/tasks/companies.md`, `docs/tasks/analytics.md`, and `docs/development-plan.md`, which record pending, timed out, or blocked checks. Reverify from a reachable backend environment. |
+
+The first F05 build included a new chunk-size warning from eager Recharts imports. Lazy-loading the chart module resolved it, and the final build is below Vite's warning threshold. No paused frontend tasks were listed in the reviewed notes.
+
+### F04 authentication preview
+- This section records F04 status at that time. Its lint finding was fixed during F05; see the current register above.
+- `/login` includes required email/password fields, local validation, password visibility, a remember-me control, and navigation to registration and recovery.
+- `/register` includes first/last name, work email, company, password and confirmation, strength guidance, a terms checkbox, and field-level errors.
+- `/forgot-password` validates an email and clearly says that no reset email was sent.
+- These pages do not call the API, create accounts, authenticate users, store passwords, or persist the remember-me choice. The “Checking…” button state covers local validation only. Registration UI fields need a mapping to the current API payload (`name`, `email`, `password`) before integration; backend password recovery is not implemented.
+- `AuthContext` and the Axios API client were preserved. Auth routes render outside `AppLayout`; existing workspace routes, including `/design-system`, remain available.
+
+### F04 verification and issue register
+- `npm.cmd run lint` reports the same pre-existing Fast Refresh warning at `frontend/src/context/AuthContext.jsx:44`; the file was not changed. `npm.cmd run build` passes.
+- Headless Microsoft Edge checks covered `/login`, `/register`, and `/forgot-password` at 1440px, 900px, and 390px with no horizontal overflow. Checks covered empty fields, invalid email, password visibility and mismatch, required terms, local checking state, and navigation.
+- Regression checks covered the design-system showcase, dashboard/companies placeholders, unknown routes, mobile sidebar Escape, profile-dropdown Escape, and modal Escape.
+- The existing Vite process at port 5173 returned HTTP 200. A duplicate dev-server start exited because Vite already held the project lock. No test script or automated frontend test framework is defined in `frontend/package.json`; browser checks were manual through Edge DevTools Protocol.
+
+| Severity | Status | Issue | Evidence / next action |
+|---|---|---|---|
+| Low | Unresolved (pre-existing) | Fast Refresh warning in `frontend/src/context/AuthContext.jsx:44`. | Baseline and post-change lint report the same warning. Refactor when AuthContext is next changed; do not suppress it. |
+| Medium | Deferred | Login, registration, and password recovery are not connected to backend services. | Required by F04 frontend-only scope. Agree on auth mapping and recovery API before presenting these forms as live. |
+| Medium | Deferred | Product module routes remain F03 placeholders. | Dashboard, companies, and other module routes rendered in regression checks; implement in planned module phases. |
+| Low | Unresolved (tooling) | No automated frontend test runner is configured. | Browser checks cover this phase; choose a test approach in a later testing phase. |
+
+No paused frontend tasks were listed in the reviewed project notes. The existing Vite server on port 5173 was reachable during F04.
+
+### F02 browser verification completed during F03
+- Inspected the F02 showcase in headless Microsoft Edge at desktop (1440px), tablet (900px), and mobile (390px) CSS viewport widths.
+- Verified the showcase sections, dropdown selection and Escape handling, pagination sample-page changes, modal Escape handling, focus trapping and focus restoration, mobile drawer Escape handling and focus restoration, all sidebar route links, profile links, and the unknown-route screen.
+- Compared document client width and scroll width at all three viewport sizes; no page-level horizontal overflow was found. Tables remain horizontally scrollable inside their container.
+- The first desktop screenshot showed both sidebar toggles at once. The mobile toggle visibility rule was corrected; the desktop view now shows one toggle.
+- Lint and build results are listed below. The `AuthContext.jsx` export warning recorded at that time was resolved in F05.
+
 ## Changelog
 | Date | Change | Reason |
 |---|---|---|
@@ -148,3 +363,17 @@ Protected routes:
 | 2026-12-05 | Restructured project documentation | Added architecture, decision log, task documents, and renamed assistant rules to AGENTS.md |
 | 2026-12-05 | Implemented Company CRUD and admin seeding | Added paginated, filtered company APIs and the admin seed command |
 | 2026-12-05 | Implemented remaining backend modules | Added contacts, leads, activities, campaigns, tasks, notifications, users, analytics, Socket.IO, and demo seeding |
+| 2026-12-05 | Added VS Code Copilot workspace instructions | Added project-specific agent guidance in `.github/copilot-instructions.md` |
+| 2026-12-05 | Added the project development foundation | Configured React placeholder, Express health, Mongoose startup, CORS, and MongoDB environment setup; frontend checks passed |
+| 2026-12-05 | Expanded project and assessment documentation | Added project overview, setup, database design, development plan, decisions, and setup task documentation |
+| 2026-12-05 | Verified MongoDB Atlas connectivity | Authenticated Mongoose connection, admin ping, and the running `/api/health` endpoint reported `database: connected`; no credential was printed or changed |
+| 2026-12-05 | Established the F01 frontend foundation | Added a responsive workspace shell and reusable design-system components without adding dependencies or activating API calls |
+| 2026-12-05 | Completed the F02 SaaS design system | Consolidated visual tokens, refined accessible shared components, and added an illustrative component showcase without API calls or new dependencies |
+| 2026-12-05 | Verified F02 in Edge and implemented the F03 application shell | Checked responsive layouts and keyboard interactions, corrected duplicate toggles, and added routed module placeholders without connecting APIs |
+| 2026-12-05 | Implemented F04 authentication UI previews and browser verification | Added local-only validation routes, verified responsive and regression behavior, and documented remaining integration work |
+| 2026-12-05 | Implemented F05 dashboard UI and regression checks | Added illustrative metrics, responsive Recharts panels, account/activity previews, resolved the carried lint warning, and documented deferred integrations |
+| 2026-12-05 | Implemented F07 Contacts UI and recovered relationship state consistency | Added local contact management, ID-based company links, cross-view state, browser regression coverage, and current issue tracking |
+| 2026-12-05 | Implemented F08 Leads management UI and issue recovery | Added local lead management linked to shared company/contact examples, detail history, responsive checks, and updated issue tracking |
+| 2026-12-05 | Implemented F09 Campaign management UI and recovered illustrative lead scoring | Added local campaign workflows and stable account associations, and derived sample lead scores from activities |
+
+F08 Leads and F09 Campaigns are complete. F10 has not started.

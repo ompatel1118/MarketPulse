@@ -1,5 +1,6 @@
 const Notification = require('../models/Notification');
 const Task = require('../models/Task');
+const User = require('../models/User');
 
 let io;
 
@@ -8,7 +9,15 @@ const setNotificationSocket = (socketServer) => {
 };
 
 const createNotification = async (data) => {
-  const notification = await Notification.create(data);
+  const recipient = await User.findById(data.userId).select('preferences.inAppNotifications');
+  if (!recipient || recipient.preferences?.inAppNotifications === false) return null;
+  let notification;
+  try {
+    notification = await Notification.create(data);
+  } catch (error) {
+    if (error.code === 11000 && data.dedupeKey) return Notification.findOne({ dedupeKey: data.dedupeKey });
+    throw error;
+  }
   if (io) {
     io.to(String(data.userId)).emit('notification', notification);
   }
@@ -37,7 +46,9 @@ const startTaskDueCheck = () => {
             userId: task.assignedTo,
             type: 'task_due_soon',
             message: `Task due soon: ${task.title}`,
-            link: `/tasks/${task._id}`
+            link: `/tasks/${task._id}`,
+            relatedTask: task._id,
+            dedupeKey: `task-due:${task._id}:${now.toISOString().slice(0, 10)}`
           });
         }
       }
@@ -47,7 +58,8 @@ const startTaskDueCheck = () => {
   };
 
   checkDueTasks();
-  setInterval(checkDueTasks, 60 * 60 * 1000);
+  const timer = setInterval(checkDueTasks, 60 * 60 * 1000);
+  timer.unref();
 };
 
 module.exports = { createNotification, setNotificationSocket, startTaskDueCheck };

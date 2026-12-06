@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const mongoose = require('mongoose');
 const errorHandler = require('./middleware/errorHandler');
 const authRoutes = require('./routes/authRoutes');
 const companyRoutes = require('./routes/companyRoutes');
@@ -13,12 +14,23 @@ const userRoutes = require('./routes/userRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
 
 const app = express();
+const allowedOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+  origin: allowedOrigins,
   credentials: true
 }));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
+app.use((req, res, next) => {
+  const unsafeMethod = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+  const origin = req.get('origin');
+  if (unsafeMethod && origin && !allowedOrigins.includes(origin)) {
+    return res.status(403).json({ status: 'error', message: 'Request origin is not allowed' });
+  }
+  next();
+});
 
 app.use('/api/auth', authRoutes);
 app.use('/api/companies', companyRoutes);
@@ -32,9 +44,12 @@ app.use('/api/users', userRoutes);
 app.use('/api/analytics', analyticsRoutes);
 
 app.get('/api/health', (req, res) => {
-  res.status(200).json({
-    status: 'ok',
-    message: 'MarketPulse API running'
+  const databaseStates = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+  const database = databaseStates[mongoose.connection.readyState] || 'unknown';
+  res.status(database === 'connected' ? 200 : 503).json({
+    status: database === 'connected' ? 'ok' : 'degraded',
+    message: 'MarketPulse API running',
+    database
   });
 });
 

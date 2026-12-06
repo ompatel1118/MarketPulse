@@ -1,19 +1,22 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { readSessionCookie } = require('../utils/authSession');
 
 const protect = async (req, res, next) => {
   try {
     const authorization = req.headers.authorization;
+    const token = authorization?.startsWith('Bearer ')
+      ? authorization.slice(7)
+      : readSessionCookie(req);
 
-    if (!authorization || !authorization.startsWith('Bearer ')) {
+    if (!token) {
       const error = new Error('Not authorized');
       error.statusCode = 401;
       return next(error);
     }
 
-    const token = authorization.split(' ')[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('-password');
+    const user = await User.findById(decoded.id).select('-password +tokenVersion');
 
     if (!user) {
       const error = new Error('User not found');
@@ -23,6 +26,12 @@ const protect = async (req, res, next) => {
 
     if (!user.isActive) {
       const error = new Error('Account is inactive');
+      error.statusCode = 401;
+      return next(error);
+    }
+
+    if ((decoded.tokenVersion || 0) !== user.tokenVersion) {
+      const error = new Error('Session expired');
       error.statusCode = 401;
       return next(error);
     }

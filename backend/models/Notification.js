@@ -14,6 +14,8 @@ const notificationSchema = new mongoose.Schema(
         'high_intent_company',
         'lead_assigned',
         'task_due_soon',
+        'task_assigned',
+        'task_completed',
         'lead_status_changed',
         'campaign_target_reached'
       ]
@@ -34,7 +36,9 @@ const notificationSchema = new mongoose.Schema(
     relatedLead: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Lead'
-    }
+    },
+    relatedTask: { type: mongoose.Schema.Types.ObjectId, ref: 'Task' },
+    dedupeKey: { type: String, unique: true, sparse: true }
   },
   { timestamps: true }
 );

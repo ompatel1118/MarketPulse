@@ -1,0 +1,202 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useOutletContext } from 'react-router-dom'
+import ConfirmationDialog from '../components/ConfirmationDialog'
+import CompanyForm from '../components/companies/CompanyForm'
+import Icon from '../components/Icon'
+import Modal from '../components/Modal'
+import Pagination from '../components/Pagination'
+import SearchBar from '../components/SearchBar'
+import Table from '../components/Table'
+import Toast from '../components/Toast'
+import { Badge, Button, PageHeader, Select } from '../components/UI'
+import { companyIndustries, companyStatuses, highIntentThreshold } from '../data/companiesData'
+import { formatCompanyDate, getCompanySummary, getVisibleCompanies, paginateCompanies, statusTone } from '../utils/companyUtils'
+
+const PAGE_SIZE = 5
+
+function SummaryCard({ label, value, description, icon, tone }) {
+  return (
+    <article className="company-summary-card">
+      <div className="company-summary-heading"><span>{label}</span><span className={`company-summary-icon company-icon-${tone}`} aria-hidden="true"><Icon name={icon} size={17} /></span></div>
+      <strong>{value}</strong>
+      <p>{description}</p>
+    </article>
+  )
+}
+
+function displayWebsite(website) {
+  if (!website) return '—'
+  try { return new URL(website).hostname } catch { return website }
+}
+
+export default function CompaniesPage() {
+  const { companies, addCompany, updateCompany, removeCompany } = useOutletContext()
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('all')
+  const [industry, setIndustry] = useState('all')
+  const [sort, setSort] = useState('intent-desc')
+  const [page, setPage] = useState(1)
+  const [formMode, setFormMode] = useState(null)
+  const [selectedCompany, setSelectedCompany] = useState(null)
+  const [companyToDelete, setCompanyToDelete] = useState(null)
+  const [toast, setToast] = useState('')
+  const toastTimer = useRef(null)
+
+  const filteredCompanies = useMemo(() => getVisibleCompanies(companies, { search, status, industry, sort }), [companies, search, status, industry, sort])
+  const pageData = paginateCompanies(filteredCompanies, page, PAGE_SIZE)
+  const summary = getCompanySummary(companies)
+  const industriesInUse = useMemo(() => [...new Set([...companyIndustries, ...companies.map((company) => company.industry)])].sort(), [companies])
+  const filtersActive = Boolean(search.trim()) || status !== 'all' || industry !== 'all' || sort !== 'intent-desc'
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+
+  const notify = (message, tone = 'success') => {
+    window.clearTimeout(toastTimer.current)
+    setToast({ message, tone })
+    toastTimer.current = window.setTimeout(() => setToast(''), 4500)
+  }
+
+  const resetFilters = () => {
+    setSearch('')
+    setStatus('all')
+    setIndustry('all')
+    setSort('intent-desc')
+    setPage(1)
+  }
+
+  const openEdit = (company) => {
+    setSelectedCompany(company)
+    setFormMode('edit')
+  }
+
+  const saveCompany = async (details) => {
+    try {
+    if (formMode === 'edit' && selectedCompany) {
+      await updateCompany(selectedCompany.id, details)
+      notify(`${selectedCompany.name} was updated.`)
+    } else {
+      await addCompany(details)
+      setSearch('')
+      setStatus('all')
+      setIndustry('all')
+      setSort('activity-desc')
+      setPage(1)
+      notify('Company saved.')
+    }
+    setFormMode(null)
+    setSelectedCompany(null)
+    } catch (error) { notify(error.response?.data?.message || 'Company could not be saved.', 'error') }
+  }
+
+  const confirmDelete = () => {
+    if (!companyToDelete) return
+    const deletedName = companyToDelete.name
+    const nextPageCount = Math.max(1, Math.ceil((filteredCompanies.length - 1) / PAGE_SIZE))
+    removeCompany(companyToDelete.id).then(() => notify(`${deletedName} was archived.`)).catch((error) => notify(error.response?.data?.message || 'Company could not be archived.', 'error'))
+    setPage((current) => Math.min(current, nextPageCount))
+    setCompanyToDelete(null)
+  }
+
+  const columns = [
+    { key: 'name', label: 'Company', render: (row) => <Link className="companies-name-link" to={`/companies/${row.id}`}>{row.name}</Link> },
+    { key: 'industry', label: 'Industry' },
+    { key: 'website', label: 'Website', render: (row) => <span className="company-website">{displayWebsite(row.website)}</span> },
+    { key: 'location', label: 'Location' },
+    { key: 'companySize', label: 'Company size', render: (row) => <span>{row.companySize} employees</span> },
+    { key: 'status', label: 'Status', render: (row) => <Badge tone={statusTone(row.status)}>{row.status}</Badge> },
+    { key: 'intentScore', label: 'Intent score', className: 'numeric-cell', render: (row) => (
+      <span className={`company-intent-score${row.intentScore >= highIntentThreshold ? ' is-high' : ''}`} aria-label={`Intent score ${row.intentScore} out of 100`}>
+        <strong>{row.intentScore}</strong><span aria-hidden="true"><i style={{ width: `${row.intentScore}%` }} /></span>
+      </span>
+    ) },
+    { key: 'lastActivity', label: 'Last activity', render: (row) => <span title={row.activityLabel}>{formatCompanyDate(row.lastActivity)}</span> },
+    { key: 'actions', label: 'Actions', render: (row) => (
+      <div className="company-row-actions" role="group" aria-label={`Actions for ${row.name}`}>
+        <Link className="button button-quiet button-small" to={`/companies/${row.id}`}>View</Link>
+        <Button variant="secondary" className="button-small" aria-label={`Edit ${row.name}`} onClick={() => openEdit(row)}>Edit</Button>
+        <Button variant="danger" className="button-small" aria-label={`Delete ${row.name}`} onClick={() => setCompanyToDelete(row)}>Delete</Button>
+      </div>
+    ) },
+  ]
+
+  return (
+    <div className="companies-page">
+      <PageHeader
+        eyebrow="Sales · Accounts"
+        title="Companies"
+        description="Manage and review company accounts, account details, and illustrative intent signals."
+        actions={<Button onClick={() => { setSelectedCompany(null); setFormMode('add') }}><span aria-hidden="true">+</span> Add company</Button>}
+      />
+      <p className="companies-demo-note" role="note"><span>Company records and intent scores are loaded from the connected workspace.</span></p>
+
+      {toast && <div className="companies-toast"><Toast message={toast.message} tone={toast.tone} /></div>}
+
+      <section className="company-summary-grid" aria-label="Illustrative company summary">
+        <SummaryCard label="Total Companies" value={summary.total} description="All sample accounts" icon="building" tone="blue" />
+        <SummaryCard label="Active Companies" value={summary.active} description="Status: Active" icon="check" tone="green" />
+        <SummaryCard label="Prospective Companies" value={summary.prospects} description="Status: Prospect" icon="target" tone="navy" />
+        <SummaryCard label="High-Intent Companies" value={summary.highIntent} description={`Intent score ${highIntentThreshold}+`} icon="chart" tone="amber" />
+      </section>
+
+      <section className="company-list-panel" aria-labelledby="company-list-title">
+        <header className="company-list-heading">
+          <div><h2 id="company-list-title">Company accounts</h2><p>Search, filter, and update this illustrative list.</p></div>
+          <Badge tone="neutral">{filteredCompanies.length} {filteredCompanies.length === 1 ? 'record' : 'records'}</Badge>
+        </header>
+
+        <div className="companies-filter-bar">
+          <SearchBar
+            className="companies-search"
+            label="Search companies"
+            placeholder="Search name, industry, or location"
+            value={search}
+            onChange={(event) => { setSearch(event.target.value); setPage(1) }}
+          />
+          <Select label="Status" aria-label="Filter by status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1) }}>
+            <option value="all">All statuses</option>
+            {companyStatuses.map((option) => <option key={option} value={option}>{option}</option>)}
+          </Select>
+          <Select label="Industry" aria-label="Filter by industry" value={industry} onChange={(event) => { setIndustry(event.target.value); setPage(1) }}>
+            <option value="all">All industries</option>
+            {industriesInUse.map((option) => <option key={option} value={option}>{option}</option>)}
+          </Select>
+          <Select label="Sort by" aria-label="Sort companies" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}>
+            <option value="intent-desc">Intent score: high to low</option>
+            <option value="intent-asc">Intent score: low to high</option>
+            <option value="name-asc">Company name: A to Z</option>
+            <option value="name-desc">Company name: Z to A</option>
+            <option value="activity-desc">Most recent activity</option>
+          </Select>
+          <Button variant="secondary" className="company-reset-button" onClick={resetFilters} disabled={!filtersActive}>Reset</Button>
+        </div>
+
+        <div className="company-results-caption" aria-live="polite">
+          <span>Showing {pageData.start}–{pageData.end} of {filteredCompanies.length} illustrative companies</span>
+          <span>Sorted by {sort === 'intent-desc' ? 'highest intent score' : sort === 'intent-asc' ? 'lowest intent score' : sort === 'name-asc' ? 'company name A to Z' : sort === 'name-desc' ? 'company name Z to A' : 'most recent activity'}</span>
+        </div>
+        <div className="company-table-wrap">
+          <Table columns={columns} rows={pageData.rows} caption="Illustrative company accounts with status, intent score, and recent activity." emptyMessage="No companies match these search and filter settings. Reset filters or try another search." />
+        </div>
+        <Pagination page={pageData.page} totalPages={pageData.pageCount} onChange={setPage} />
+      </section>
+
+      <Modal
+        open={Boolean(formMode)}
+        title={formMode === 'edit' ? 'Edit company' : 'Add company'}
+        onClose={() => { setFormMode(null); setSelectedCompany(null) }}
+      >
+        {formMode && <CompanyForm key={`${formMode}-${selectedCompany?.id || 'new'}`} company={formMode === 'edit' ? selectedCompany : null} onSave={saveCompany} onCancel={() => { setFormMode(null); setSelectedCompany(null) }} />}
+      </Modal>
+
+      <ConfirmationDialog
+        open={Boolean(companyToDelete)}
+        title="Delete this demo company?"
+        message={companyToDelete ? `Remove ${companyToDelete.name} from this local illustrative list? This only updates the current browser session; no database record is affected.` : ''}
+        confirmLabel="Delete company"
+        destructive
+        onConfirm={confirmDelete}
+        onCancel={() => setCompanyToDelete(null)}
+      />
+    </div>
+  )
+}

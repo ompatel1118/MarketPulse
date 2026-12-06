@@ -11,7 +11,8 @@ const campaignAccountSchema = new mongoose.Schema(
     companyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Company',
-      required: true
+      required: true,
+      index: true
     },
     status: {
       type: String,

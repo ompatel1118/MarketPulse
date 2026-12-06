@@ -1,5 +1,11 @@
 const mongoose = require('mongoose');
 
+const campaignHistorySchema = new mongoose.Schema({
+  action: { type: String, required: true, maxlength: 180 },
+  changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  changedAt: { type: Date, default: Date.now }
+}, { _id: true });
+
 const campaignSchema = new mongoose.Schema(
   {
     name: {
@@ -33,6 +39,7 @@ const campaignSchema = new mongoose.Schema(
       type: Boolean,
       default: false
     },
+    history: { type: [campaignHistorySchema], default: [] },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

@@ -31,6 +31,7 @@ const activitySchema = new mongoose.Schema(
       unique: true,
       sparse: true
     },
+    scoringKey: { type: String, unique: true, sparse: true, select: false },
     scoreAwarded: {
       type: Number,
       default: 0

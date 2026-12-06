@@ -17,6 +17,10 @@ const contactSchema = new mongoose.Schema(
     },
     phone: String,
     designation: String,
+    jobTitle: { type: String, trim: true, maxlength: 120 },
+    location: { type: String, trim: true, maxlength: 160 },
+    status: { type: String, enum: ['Active', 'New', 'Inactive'], default: 'Active' },
+    notes: { type: String, maxlength: 1000 },
     companyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Company',

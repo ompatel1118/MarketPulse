@@ -41,4 +41,4 @@ Implement complete company management APIs with search, filters, sorting, pagina
 - Changes to intent-score calculation rules.
 
 ## Status
-Implemented. Manual API verification could not be completed because the configured MongoDB Atlas host returned a DNS `ETIMEOUT` in this environment.
+Implemented. An earlier manual API check was blocked by Atlas DNS `ETIMEOUT`. On 2026-12-05, an authenticated Mongoose connection, admin ping, and `/api/health` reported `database: connected`. Individual company endpoint acceptance checks remain pending.

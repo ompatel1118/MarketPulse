@@ -13,4 +13,10 @@ const classifyIntent = (score) => {
   return 'Low';
 };
 
-module.exports = { scores, classifyIntent };
+const awardIntentScore = (currentScore, eventType) => {
+  if (!Object.prototype.hasOwnProperty.call(scores, eventType)) throw new TypeError('Unsupported activity event');
+  const safeScore = Number.isFinite(Number(currentScore)) ? Math.max(0, Number(currentScore)) : 0;
+  return Math.min(100, safeScore + scores[eventType]);
+};
+
+module.exports = { scores, classifyIntent, awardIntentScore };

@@ -2,10 +2,23 @@ const mongoose = require('mongoose');
 const Company = require('../models/Company');
 const User = require('../models/User');
 const Activity = require('../models/Activity');
+const Contact = require('../models/Contact');
+const Lead = require('../models/Lead');
+const Task = require('../models/Task');
+const CampaignAccount = require('../models/CampaignAccount');
 const { classifyIntent } = require('../services/intentScoreService');
 
 const sizes = ['Small', 'Medium', 'Large'];
-const statuses = ['Prospect', 'Customer', 'Inactive'];
+const statuses = ['Active', 'Prospect', 'Inactive', 'Customer'];
+const companySizes = ['1-10', '11-50', '51-200', '201-500', '501-1,000', '1,001+'];
+const companySizeFacts = {
+  '1-10': { employeeCount: 5, size: 'Small' },
+  '11-50': { employeeCount: 30, size: 'Small' },
+  '51-200': { employeeCount: 120, size: 'Medium' },
+  '201-500': { employeeCount: 350, size: 'Medium' },
+  '501-1,000': { employeeCount: 750, size: 'Large' },
+  '1,001+': { employeeCount: 1200, size: 'Large' }
+};
 
 const createHttpError = (statusCode, message) => {
   const error = new Error(message);
@@ -35,6 +48,7 @@ const validateCompanyFields = (body, isUpdate = false) => {
   if (body.size !== undefined && !sizes.includes(body.size)) {
     throw createHttpError(400, 'Invalid company size');
   }
+  if (body.companySize !== undefined && !companySizes.includes(body.companySize)) throw createHttpError(400, 'Invalid company size range');
 
   if (body.status !== undefined && !statuses.includes(body.status)) {
     throw createHttpError(400, 'Invalid company status');
@@ -77,6 +91,8 @@ const validateAssignedTo = async (assignedTo) => {
 const companyInput = (body) => {
   const fields = [
     'name',
+    'description',
+    'companySize',
     'website',
     'industry',
     'location',
@@ -88,12 +104,17 @@ const companyInput = (body) => {
     'assignedTo'
   ];
 
-  return fields.reduce((input, field) => {
+  const input = fields.reduce((result, field) => {
     if (body[field] !== undefined) {
-      input[field] = body[field];
+      result[field] = body[field];
     }
-    return input;
+    return result;
   }, {});
+  if (body.companySize && companySizeFacts[body.companySize]) {
+    if (body.employeeCount === undefined) input.employeeCount = companySizeFacts[body.companySize].employeeCount;
+    if (body.size === undefined) input.size = companySizeFacts[body.companySize].size;
+  }
+  return input;
 };
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -120,6 +141,7 @@ const getCompanies = async (req, res, next) => {
     const limit = Math.min(Math.max(requestedLimit, 1), 100);
 
     const filter = { isArchived: false };
+    if (req.user.role === 'sales_rep') filter.assignedTo = req.user._id;
 
     if (req.query.search) {
       filter.name = { $regex: escapeRegex(req.query.search.trim()), $options: 'i' };
@@ -184,7 +206,8 @@ const getCompanies = async (req, res, next) => {
 const getCompanyById = async (req, res, next) => {
   try {
     validateObjectId(req.params.id, 'company id');
-    const company = await Company.findOne({ _id: req.params.id, isArchived: false });
+    const scope = req.user.role === 'sales_rep' ? { assignedTo: req.user._id } : {};
+    const company = await Company.findOne({ _id: req.params.id, isArchived: false, ...scope });
 
     if (!company) {
       throw createHttpError(404, 'Company not found');
@@ -237,6 +260,18 @@ const updateCompany = async (req, res, next) => {
 const archiveCompany = async (req, res, next) => {
   try {
     validateObjectId(req.params.id, 'company id');
+    const existing = await Company.findOne({ _id: req.params.id, isArchived: false });
+    if (!existing) throw createHttpError(404, 'Company not found');
+    const [contacts, leads, tasks, campaignAccounts] = await Promise.all([
+      Contact.countDocuments({ companyId: existing._id }),
+      Lead.countDocuments({ companyId: existing._id }),
+      Task.countDocuments({ companyId: existing._id }),
+      CampaignAccount.countDocuments({ companyId: existing._id })
+    ]);
+    const dependentCount = contacts + leads + tasks + campaignAccounts;
+    if (dependentCount) {
+      throw createHttpError(409, `Company cannot be archived while ${dependentCount} related record(s) exist. Reassign or remove related contacts, leads, tasks, and campaign targets first.`);
+    }
     const company = await Company.findOneAndUpdate(
       { _id: req.params.id, isArchived: false },
       { isArchived: true },

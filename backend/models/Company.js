@@ -7,6 +7,8 @@ const companySchema = new mongoose.Schema(
       required: true
     },
     website: String,
+    description: { type: String, maxlength: 2000 },
+    companySize: { type: String, enum: ['1-10', '11-50', '51-200', '201-500', '501-1,000', '1,001+'] },
     industry: {
       type: String,
       index: true
@@ -30,7 +32,7 @@ const companySchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['Prospect', 'Customer', 'Inactive'],
+      enum: ['Active', 'Prospect', 'Inactive', 'Customer'],
       default: 'Prospect'
     },
     intentScore: {

@@ -7,11 +7,14 @@ const getNotifications = async (req, res, next) => {
   try {
     const { page, limit, skip } = getPagination(req.query);
     const filter = { userId: req.user._id };
-    const [data, total] = await Promise.all([
+    if (req.query.read === 'true') filter.isRead = true;
+    if (req.query.read === 'false') filter.isRead = false;
+    const [data, total, unreadCount] = await Promise.all([
       Notification.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
-      Notification.countDocuments(filter)
+      Notification.countDocuments(filter),
+      Notification.countDocuments({ userId: req.user._id, isRead: false })
     ]);
-    res.status(200).json({ data, page, limit, total, totalPages: Math.ceil(total / limit) });
+    res.status(200).json({ data, page, limit, total, totalPages: Math.ceil(total / limit), unreadCount });
   } catch (error) { next(error); }
 };
 
@@ -31,4 +34,13 @@ const readAllNotifications = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-module.exports = { getNotifications, readNotification, readAllNotifications };
+const deleteNotification = async (req, res, next) => {
+  try {
+    validateObjectId(req.params.id, 'notification id');
+    const notification = await Notification.findOneAndDelete({ _id: req.params.id, userId: req.user._id });
+    if (!notification) throw httpError(404, 'Notification not found');
+    res.status(200).json({ message: 'Notification deleted' });
+  } catch (error) { next(error); }
+};
+
+module.exports = { getNotifications, readNotification, readAllNotifications, deleteNotification };

@@ -6,9 +6,79 @@ MarketPulse uses a React frontend, an Express and Node.js backend, and MongoDB t
 - React.js is the planned frontend.
 - Express.js exposes REST APIs in `backend/routes/`.
 - Mongoose models in `backend/models/` represent users, companies, contacts, leads, activities, campaigns, tasks, and notifications.
-- MongoDB Atlas is the intended hosted MongoDB environment. The current `.env` contains a local MongoDB URI for development.
+- MongoDB Atlas is the intended hosted MongoDB environment. `backend/.env` is configured with the Atlas connection string; keep its credentials private.
+- `MONGODB_URI` is the preferred database environment variable. `MONGO_URI` remains supported only for compatibility with existing local configuration.
+- Local CORS origins default to port `5173` and can be overridden with `CORS_ORIGIN`.
 - JWT middleware protects account routes.
 - Socket.IO delivers notifications to JWT-authenticated user rooms.
+
+## High-Level Architecture
+
+```text
+React Frontend -> Axios REST requests -> Express routes -> controllers/services
+                                                    -> Mongoose -> MongoDB
+React Socket.IO client <- JWT-authenticated Socket.IO rooms <- notification service
+```
+
+The browser owns presentation and navigation. The backend owns validation, authorization, database access, and intent-score calculation.
+
+## Frontend/Backend Communication
+- REST APIs use JSON and Axios with an existing shared Axios instance.
+- Protected requests send `Authorization: Bearer <JWT>`.
+- React Router and `AuthContext` handle navigation and authentication state.
+- Express routes define endpoints; controllers perform request work; Mongoose models define data.
+- Centralized error middleware converts backend errors into JSON responses.
+- Socket.IO delivers real-time notifications to rooms keyed by user ID.
+
+## Proposed Folder Structure
+```text
+backend/
+  config/
+  controllers/
+  middleware/
+  models/
+  routes/
+  services/
+  utils/
+frontend/src/
+  components/
+  context/
+  hooks/
+  layouts/
+  routes/
+  services/
+docs/
+  tasks/
+```
+
+## Database Architecture
+- MongoDB stores each domain entity as a collection through Mongoose.
+- ObjectId references connect users, companies, contacts, leads, activities, campaigns, tasks, and notifications.
+- Mongoose timestamps provide `createdAt` and `updatedAt` where configured.
+- Related records should not duplicate mutable identity data unnecessarily.
+- Database design details are in [Database Design](database-design.md).
+
+## Authentication and Authorization
+- Public registration creates `sales_rep` only.
+- Passwords are hashed with bcryptjs and excluded from normal queries.
+- Login issues a signed JWT with a seven-day lifetime.
+- `protect` validates bearer tokens and loads the active user.
+- `authorize(...roles)` restricts routes to allowed roles.
+- Admin logic alone may assign or change user roles.
+
+## Important Architectural Decisions and Trade-offs
+- REST is used for CRUD and report operations; Socket.IO is limited to real-time notification delivery.
+- CommonJS is used for Node.js modules to match existing project conventions.
+- MongoDB and Mongoose are used for rapid document-oriented development.
+- Intent scoring remains server-side to prevent client tampering.
+- Role-aware server responses and route authorization prevent unauthorized data access.
+
+## Open Architectural Questions
+- Confirm whether MongoDB Atlas or a separate hosted database is required for deployment.
+- Define production CORS origins and frontend deployment URLs.
+- Decide whether JWT storage will remain browser-based or move to a more restrictive token strategy.
+- Define notification retention and cleanup behavior.
+- Define whether activity ingestion should be public, signed, or API-key protected in production.
 
 ## Current Backend Structure
 

@@ -1,0 +1,144 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const mongoose = require('mongoose');
+const createActivityIngestionGuard = require('../middleware/activityIngestionGuard');
+
+const makeResponse = () => ({
+  headers: {},
+  statusCode: 200,
+  body: null,
+  set(name, value) { this.headers[name] = value; return this; },
+  status(code) { this.statusCode = code; return this; },
+  json(body) { this.body = body; return this; },
+});
+
+test('activity ingestion guard throttles by resolved IP with retry guidance and requires an object body', () => {
+  let time = 1000;
+  const guard = createActivityIngestionGuard({ limit: 1, windowMs: 1000, maxEntries: 2, now: () => time });
+  let nextCount = 0;
+  const req = { ip: '192.0.2.10', body: {} };
+  guard(req, makeResponse(), () => { nextCount += 1; });
+  const throttled = makeResponse();
+  guard(req, throttled, () => { nextCount += 1; });
+  assert.equal(throttled.statusCode, 429);
+  assert.equal(throttled.headers['Retry-After'], '1');
+  assert.equal(nextCount, 1);
+
+  time += 1000;
+  const invalidBody = makeResponse();
+  guard({ ip: '192.0.2.11', body: [] }, invalidBody, () => { nextCount += 1; });
+  assert.equal(invalidBody.statusCode, 400);
+  assert.equal(nextCount, 1);
+});
+
+test('activity endpoint rejects empty and non-object JSON bodies and caps payload bytes', async (t) => {
+  process.env.ACTIVITY_INGESTION_KEY = 'test_activity_ingestion_key_123';
+  const app = require('../app');
+  mongoose.connection.readyState = 1;
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    mongoose.connection.readyState = 0;
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const requests = [
+    fetch(`${baseUrl}/api/activities`, { method: 'POST' }),
+    fetch(`${baseUrl}/api/activities`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '[]' }),
+    fetch(`${baseUrl}/api/activities`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'null' }),
+  ];
+  const responses = await Promise.all(requests);
+  assert.deepEqual(responses.map((response) => response.status), [400, 400, 400]);
+
+  const oversized = await fetch(`${baseUrl}/api/activities`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-activity-key': process.env.ACTIVITY_INGESTION_KEY },
+    body: JSON.stringify({ padding: 'x'.repeat(17 * 1024) }),
+  });
+  assert.equal(oversized.status, 413);
+});
+
+test('activity, score, optional lead, and high-intent notification writes share a transaction', async (t) => {
+  process.env.JWT_SECRET = 'test_jwt_secret_for_automated_suite';
+  process.env.ACTIVITY_INGESTION_KEY = 'test_activity_ingestion_key_123';
+  const app = require('../app');
+  const Activity = require('../models/Activity');
+  const Company = require('../models/Company');
+  const Lead = require('../models/Lead');
+  const Notification = require('../models/Notification');
+  const User = require('../models/User');
+  const notificationService = require('../services/notificationService');
+  mongoose.connection.readyState = 1;
+  const id = new mongoose.Types.ObjectId();
+  const repId = new mongoose.Types.ObjectId();
+  const company = { _id: id, name: 'Transaction Fixture', intentScore: 60, assignedTo: repId, isArchived: false };
+  const query = (value) => {
+    const chain = {
+      select() { return chain; },
+      session(session) { assert.equal(session, transaction); return chain; },
+      then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); },
+    };
+    return chain;
+  };
+  let committed = false;
+  const published = [];
+  const transaction = {
+    async withTransaction(callback) { await callback(); committed = true; },
+    async endSession() {},
+  };
+  notificationService.setNotificationSocket({
+    to(userId) {
+      return { emit(event, notification) {
+        assert.equal(committed, true, 'socket events publish only after commit');
+        published.push({ userId, event, notification });
+      } };
+    },
+  });
+  t.after(() => notificationService.setNotificationSocket(null));
+  t.mock.method(mongoose, 'startSession', async () => transaction);
+  t.mock.method(Company, 'findOne', () => query(company));
+  t.mock.method(Activity, 'create', async ([activity], options) => {
+    assert.equal(options.session, transaction);
+    return [{ ...activity, _id: new mongoose.Types.ObjectId() }];
+  });
+  t.mock.method(Company, 'findOneAndUpdate', async (filter, update, options) => {
+    assert.equal(options.session, transaction);
+    assert.equal(filter.isArchived, false);
+    company.intentScore += 30;
+    return company;
+  });
+  t.mock.method(Lead, 'create', async ([lead], options) => {
+    assert.equal(options.session, transaction);
+    return [lead];
+  });
+  t.mock.method(User, 'find', () => query([]));
+  t.mock.method(User, 'findById', () => query({ _id: repId, preferences: { inAppNotifications: true } }));
+  t.mock.method(Notification, 'create', async ([notification], options) => {
+    assert.equal(options.session, transaction);
+    assert.equal(committed, false, 'notifications are persisted before transaction commit');
+    return [{ ...notification, _id: new mongoose.Types.ObjectId() }];
+  });
+
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    mongoose.connection.readyState = 0;
+  });
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/activities`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-activity-key': process.env.ACTIVITY_INGESTION_KEY },
+    body: JSON.stringify({
+      companyId: String(id), eventType: 'contact_form_submission', sessionId: 'session-test',
+      eventKey: 'activity-transaction-test', createLead: true,
+    }),
+  });
+  const body = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(committed, true);
+  assert.equal(body.intentScore, 90);
+  assert.equal(body.scoreAwarded, 30);
+  assert.equal(published.length, 1);
+  assert.equal(published[0].event, 'notification');
+});

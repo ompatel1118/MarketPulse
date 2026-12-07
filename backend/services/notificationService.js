@@ -9,20 +9,30 @@ const setNotificationSocket = (socketServer) => {
   io = socketServer;
 };
 
-const createNotification = async (data) => {
-  const recipient = await User.findById(data.userId).select('preferences.inAppNotifications');
+const createNotification = async (data, { session, publish = true } = {}) => {
+  let recipientQuery = User.findById(data.userId).select('preferences.inAppNotifications');
+  if (session) recipientQuery = recipientQuery.session(session);
+  const recipient = await recipientQuery;
   if (!recipient || recipient.preferences?.inAppNotifications === false) return null;
   let notification;
   try {
-    notification = await Notification.create(data);
+    const created = session ? await Notification.create([data], { session }) : await Notification.create(data);
+    notification = Array.isArray(created) ? created[0] : created;
   } catch (error) {
     if (error.code === 11000 && data.dedupeKey) return Notification.findOne({ dedupeKey: data.dedupeKey });
     throw error;
   }
-  if (io) {
-    io.to(String(data.userId)).emit('notification', notification);
-  }
+  if (publish) publishNotification(notification);
   return notification;
+};
+
+const publishNotification = (notification) => {
+  if (!io || !notification) return;
+  try {
+    io.to(String(notification.userId)).emit('notification', notification);
+  } catch (error) {
+    console.error(`Notification publish failed (${error.name || 'Error'})`);
+  }
 };
 
 const startTaskDueCheck = () => {
@@ -64,4 +74,4 @@ const startTaskDueCheck = () => {
   timer.unref();
 };
 
-module.exports = { createNotification, setNotificationSocket, startTaskDueCheck };
+module.exports = { createNotification, publishNotification, setNotificationSocket, startTaskDueCheck };

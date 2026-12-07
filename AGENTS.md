@@ -82,10 +82,10 @@ MarketPulse/
 │   ├── models/         (User.js, Company.js, Contact.js, Lead.js, Activity.js, Campaign.js, CampaignAccount.js, Task.js, Notification.js)
 │   ├── controllers/    (authController.js, companyController.js, contactController.js, leadController.js, activityController.js, campaignController.js, taskController.js, notificationController.js, userController.js, analyticsController.js)
 │   ├── routes/         (authRoutes.js, companyRoutes.js, contactRoutes.js, leadRoutes.js, activityRoutes.js, campaignRoutes.js, taskRoutes.js, notificationRoutes.js, userRoutes.js, analyticsRoutes.js)
-│   ├── middleware/     (errorHandler.js, authMiddleware.js, databaseAvailability.js)
+│   ├── middleware/     (errorHandler.js, authMiddleware.js, activityIngestionGuard.js, databaseAvailability.js)
 │   ├── services/      (emailService.js, intentScoreService.js, notificationService.js)
 │   ├── utils/          (generateToken.js, seedAdmin.js, seedDemo.js)
-│   ├── tests/          (API/auth, modules/tasks, and intent-score tests)
+│   ├── tests/          (API/auth, activity-ingestion, modules/tasks, and intent-score tests)
 │   ├── app.js
 │   ├── server.js
 │   ├── package.json
@@ -151,6 +151,8 @@ admin, sales_manager, sales_rep, marketing_manager
 - [x] Milestone 5: Contacts, Leads, Activities, Scoring, Campaigns (implemented; API flows and official scoring weights covered by tests)
 - [x] Milestone 6: Dashboard, Tasks, Notifications, Socket.IO (implemented; core controllers and task/notification flows tested)
 - [ ] Milestone 7: Testing & Deployment
+- [x] B02 activity ingestion: object-body validation, 16 KiB request cap, 300/IP/minute process-local throttle, and MongoDB transaction for activity/score/optional lead/notification writes. Backend suite 35 passed/1 integration skipped; frontend tests 8 passed. Atlas transaction acceptance remains unverified.
+- [ ] B03 integration acceptance: run isolated Atlas persistence/four-role tests and authenticated Socket.IO/browser API checks when dedicated disposable test credentials/configuration exist. Carry forward live Resend, npm audit, and authorized deployment blockers.
 - Documentation restructuring completed.
 
 ## Decisions & Conventions

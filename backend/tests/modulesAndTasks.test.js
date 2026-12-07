@@ -36,6 +36,7 @@ const wrapDoc = (obj) => ({
 const queryChain = (result) => {
   const chain = {
     select() { return chain; },
+    session() { return chain; },
     sort() { return chain; },
     skip() { return chain; },
     limit() { return chain; },
@@ -192,18 +193,29 @@ test('activity ingestion validates key, awards official points capped at 100, an
   });
   assert.equal(unauth.status, 401);
 
+  const session = {
+    async withTransaction(callback) { await callback(); },
+    async endSession() {},
+  };
+  t.mock.method(mongoose, 'startSession', async () => session);
   t.mock.method(Company, 'findOne', () => queryChain(companyDoc));
-  t.mock.method(Activity, 'create', async (doc) => wrapDoc({ _id: makeId(), ...doc }));
-  t.mock.method(Company, 'findByIdAndUpdate', async () => {
+  t.mock.method(Activity, 'create', async ([doc], options) => {
+    assert.equal(options.session, session);
+    return [wrapDoc({ _id: makeId(), ...doc })];
+  });
+  t.mock.method(Company, 'findOneAndUpdate', async (filter, update, options) => {
+    assert.equal(options.session, session);
+    assert.equal(filter.isArchived, false);
     companyDoc.intentScore = Math.min(100, companyDoc.intentScore + 20);
     return companyDoc;
   });
   t.mock.method(User, 'find', () => queryChain([]));
   t.mock.method(User, 'findById', () => queryChain(wrapDoc({ _id: repId, preferences: { inAppNotifications: true } })));
   const notifications = [];
-  t.mock.method(Notification, 'create', async (n) => {
+  t.mock.method(Notification, 'create', async ([n], options) => {
+    assert.equal(options.session, session);
     notifications.push(n);
-    return wrapDoc({ _id: makeId(), ...n });
+    return [wrapDoc({ _id: makeId(), ...n })];
   });
 
   const res = await request('/api/activities', {

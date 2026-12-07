@@ -19,7 +19,7 @@ Sales and marketing teams often store prospect information across separate tools
 
 ## Prerequisites
 - Node.js and npm.
-- MongoDB local instance or MongoDB Atlas account.
+- MongoDB Atlas, or a local MongoDB replica set. Activity ingestion uses transactions to keep related writes consistent; a standalone MongoDB server does not support that workflow.
 - Git.
 - A modern browser.
 
@@ -248,6 +248,9 @@ Protected routes:
 - Marketing Manager
 
 ## Current Project Status
+
+- B02 activity hardening: `POST /api/activities` rejects empty/non-object bodies with HTTP 400, enforces a 16 KiB raw-body cap, and limits clients to 300 requests per IP per minute per backend process. The activity, intent-score increment, optional contact-form lead, and notification record are written in one MongoDB transaction; Socket.IO publication follows commit. Verification: backend suite 35 passed, 0 failed, 1 guarded Mongo integration skipped; frontend tests 8 passed; `git diff --check` passed. Transaction behavior was unit-mocked; live Atlas transaction/persistence verification remains blocked pending isolated test credentials, DB name, and explicit drop opt-in. Use Atlas or replica-set MongoDB for activity ingestion; rate limits are process-local.
+- B02 backend coverage: Companies, Contacts, Leads, and Campaigns implementations remain in place, but isolated persistence/four-role acceptance is not run. Socket.IO authenticated delivery and authenticated browser/API integration remain unverified. Live Resend delivery, fresh npm audits, and authorized deployment remain blocked from prior prerequisite checks and were not retried. Recommended next milestone: B03 isolated Atlas/Socket.IO integration acceptance.
 - Backend setup, authentication, domain models, REST modules, analytics, seed utilities, and Socket.IO integration are implemented.
 - Frontend F02 design system is implemented and browser-verified. The F03 responsive application shell is implemented with grouped navigation, breadcrumbs, global search preview, profile menu preview, and module placeholders.
 - F10 recovery has connected authentication, companies, contacts, leads, campaigns, dashboard, tasks, analytics, notifications, and settings to the existing APIs. Tasks, analytics, notifications, and settings render live API data; the previous frontend-only sales previews now use persisted API records.
@@ -421,5 +424,6 @@ No paused frontend tasks were listed in the reviewed project notes. The existing
 | 2026-12-07 | Patch frontend WebSocket dependency advisory | Apply a compatible `ws` 8.23.x override after npm audit reported a denial-of-service vulnerability |
 | 2026-12-07 | Complete F11 isolated API persistence acceptance | Add a guarded MongoDB suite, fix Mongoose 9 activity-score updates, verify CRUD/RBAC/relationships/scoring, and document deployment setup |
 | 2026-12-07 | Patch backend development dependency advisories | Apply a scoped `nodemon`/`minimatch` override and verify npm audit |
+| 2026-12-07 | Harden B02 activity ingestion | Validate and bound ingestion requests, apply a process-local IP limit, and transact event/score/lead/notification writes |
 
 F11 remains open because production password-reset delivery, browser responsive review, a complete role-matrix review, and target-specific deployment smoke testing are not verified. Do not describe F11 as complete.

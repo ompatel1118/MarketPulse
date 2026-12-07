@@ -23,7 +23,17 @@ app.use(cors({
   origin: allowedOrigins,
   credentials: true
 }));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({
+  limit: '1mb',
+  verify(req, res, buffer) {
+    if (req.method === 'POST' && req.path === '/api/activities' && buffer.length > 16 * 1024) {
+      const error = new Error('Activity request body is too large');
+      error.status = 413;
+      error.type = 'entity.too.large';
+      throw error;
+    }
+  }
+}));
 app.use((req, res, next) => {
   const unsafeMethod = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
   const origin = req.get('origin');

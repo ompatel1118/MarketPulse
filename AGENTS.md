@@ -215,3 +215,8 @@ F01-F09 phase notes below this point record their historical state at the end of
 - F08 demo scores now derive from the fictional activity records using `frontend/src/utils/leadUtils.js`; backend scoring remains the production source of truth.
 - F09 browser checks covered CRUD, filtering, pagination, date validation, account relations/status, route details, and sample score values. Lint/build and responsive checks are recorded in README.
 - F09 itself made no database connection. A later 2026-12-05 Atlas ping and API health check confirmed connectivity; this does not verify all backend features.
+
+## B03 Progress Addendum
+- [x] Live local Socket.IO auth/room test passes with mocked user lookup; Atlas-backed delivery remains unverified.
+- [ ] Isolated Atlas CRUD/four-role and authenticated browser-to-API acceptance await a dedicated URI, exact `marketpulse_f11_test_<16 lowercase hex>` database, and `MONGODB_TEST_ALLOW_DROP=1`.
+- [ ] Live Resend and authorized deployment checks await provider credentials and a selected hosting target. Fresh npm audits await registry connectivity.

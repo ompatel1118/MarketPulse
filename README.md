@@ -427,3 +427,11 @@ No paused frontend tasks were listed in the reviewed project notes. The existing
 | 2026-12-07 | Harden B02 activity ingestion | Validate and bound ingestion requests, apply a process-local IP limit, and transact event/score/lead/notification writes |
 
 F11 remains open because production password-reset delivery, browser responsive review, a complete role-matrix review, and target-specific deployment smoke testing are not verified. Do not describe F11 as complete.
+
+## B03 Verification and Changelog
+- PASS: focused live Socket.IO test validates active JWT/session-cookie handshakes, rejects missing/invalid/inactive/stale sessions, isolates user rooms, and confirms recipient-only notification delivery. User lookup is mocked; Atlas-backed delivery is unverified.
+- BLOCKED: Atlas persistence/four-role and authenticated browser-to-API workflows; no dedicated test URI, unique disposable DB, or explicit drop opt-in is configured. The project database was not used.
+- BLOCKED: live Resend and deployment checks; provider and hosting settings are absent. npm audits were not retried because registry access was previously unavailable.
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-07 | Verify authenticated Socket.IO notification delivery | Add a live local connection test for session validation, room isolation, and recipient-specific delivery |

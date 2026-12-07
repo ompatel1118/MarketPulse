@@ -250,3 +250,8 @@ F01-F09 phase notes below this point record their historical state at the end of
 - [x] Added and ran a guard regression that rejects missing Atlas credentials before connection setup. Backend suite: 42 passed, 0 failed, 1 guarded Atlas test skipped; `git diff --check` passes.
 - [ ] Live compound-index verification, `explain()` plans, and MongoDB timings remain blocked. No project DB connection or destructive operation was attempted.
 - [ ] Carry B06/B07 live index, query-plan, and timing checks into B09; compare real results with the B07 mock call counts only when an isolated database is available.
+
+## B09 Progress Addendum
+- [ ] Live index, notification-list/reminder `explain()` plans, and MongoDB timings remain blocked: all three `MONGODB_TEST_*` settings are absent and no isolated test user can be verified. No database connection or destructive operation was attempted.
+- [x] Safe prerequisite and notification mock tests passed 4/4; schema declaration is verified only at the Mongoose level. `git diff --check` passes.
+- [ ] Carry live verification to B10 after dedicated disposable Atlas URI/user/database and explicit drop opt-in are supplied. Compare actual timings with B07 mock call counts; do not claim a speedup without measurements.

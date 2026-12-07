@@ -487,3 +487,13 @@ F11 remains open because production password-reset delivery, browser responsive 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-07 | Check isolated MongoDB performance prerequisites | Reject unsafe or incomplete test setup and record why live query-plan/index/timing checks remain blocked |
+
+## B09 Live MongoDB Performance Verification
+- BLOCKED: `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, and `MONGODB_TEST_ALLOW_DROP` were absent from the shell and `backend/.env`. A separate test user could not be verified without the dedicated URI. No MongoDB connection, setup attempt, or destructive operation was made.
+- NOT RUN: actual index details, notification-list/reminder `explain()` plans, and MongoDB query/reminder timings. There are no live measurements to compare with B07's mock call counts.
+- PASS: safe prerequisite and mock-backed notification tests passed 4/4. The model schema declares `{ userId: 1, createdAt: -1 }`; this does not verify a live MongoDB index.
+- PASS: `git diff --check` passes. No application code changed and no performance improvement is claimed.
+- Carry to B10: supply a dedicated disposable Atlas test URI/user/database and explicit drop opt-in, then verify the index, query plans, and real notification-list/reminder timings without using the project DB.
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-07 | Recheck live MongoDB performance prerequisites | Stop safely when dedicated disposable Atlas settings are absent and carry the unverified measurements forward |

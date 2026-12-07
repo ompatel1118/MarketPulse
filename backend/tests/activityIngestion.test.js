@@ -32,6 +32,24 @@ test('activity ingestion guard throttles by resolved IP with retry guidance and 
   assert.equal(nextCount, 1);
 });
 
+test('activity ingestion defaults to 300 requests per IP per minute in each process', () => {
+  const firstProcessGuard = createActivityIngestionGuard();
+  let accepted = 0;
+  const req = { ip: '192.0.2.30', body: {} };
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    firstProcessGuard(req, makeResponse(), () => { accepted += 1; });
+  }
+  const blocked = makeResponse();
+  firstProcessGuard(req, blocked, () => { accepted += 1; });
+  assert.equal(accepted, 300);
+  assert.equal(blocked.statusCode, 429);
+  assert.equal(blocked.headers['Retry-After'], '60');
+
+  let secondProcessAccepted = 0;
+  createActivityIngestionGuard()(req, makeResponse(), () => { secondProcessAccepted += 1; });
+  assert.equal(secondProcessAccepted, 1, 'each backend process owns a separate in-memory limiter');
+});
+
 test('activity endpoint rejects empty and non-object JSON bodies and caps payload bytes', async (t) => {
   process.env.ACTIVITY_INGESTION_KEY = 'test_activity_ingestion_key_123';
   const app = require('../app');
@@ -50,6 +68,16 @@ test('activity endpoint rejects empty and non-object JSON bodies and caps payloa
   ];
   const responses = await Promise.all(requests);
   assert.deepEqual(responses.map((response) => response.status), [400, 400, 400]);
+
+  const paddingPrefix = JSON.stringify({ padding: '' });
+  const limitBody = JSON.stringify({ padding: 'x'.repeat(16 * 1024 - Buffer.byteLength(paddingPrefix)) });
+  assert.equal(Buffer.byteLength(limitBody), 16 * 1024);
+  const atLimit = await fetch(`${baseUrl}/api/activities`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-activity-key': process.env.ACTIVITY_INGESTION_KEY },
+    body: limitBody,
+  });
+  assert.equal(atLimit.status, 400, 'a 16 KiB body reaches route validation instead of being rejected as oversized');
 
   const oversized = await fetch(`${baseUrl}/api/activities`, {
     method: 'POST',

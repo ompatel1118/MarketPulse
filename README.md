@@ -454,3 +454,14 @@ F11 remains open because production password-reset delivery, browser responsive 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-07 | Check B05 real integration prerequisites | Avoid project-database writes and document why real Atlas/browser acceptance cannot run yet |
+
+## B06 Backend Performance Review
+- PASS: code review found that hourly due-task notifications issued one `Notification.findOne` per task before creating a record, despite the existing unique `dedupeKey` index. The check now attempts creation directly and lets the unique key handle concurrent repeats; the duplicate-key recovery lookup remains as a race fallback.
+- PASS: notification list reads filter by `userId` and sort newest-first by `createdAt`. The model now defines `{ userId: 1, createdAt: -1 }`; its `userId` prefix replaces the redundant standalone `userId` index for new index builds.
+- PASS: focused model/service regressions verify the compound index and no per-task existence query on the normal reminder path.
+- PASS: full backend suite reports 40 passed, 0 failed, and 1 guarded Atlas test skipped; `git diff --check` passes.
+- NOT RUN: no MongoDB query-plan or latency benchmark was run, so no measured speedup is claimed. Existing task summary queries were retained because the current test harness depends on their behavior and no query-plan evidence justified changing them.
+- BLOCKED: Atlas persistence/index build verification still needs a dedicated test database; do not run index or destructive checks against the project database.
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-07 | Reduce notification query work | Remove the reminder scheduler's per-task existence read and index the user notification sort path |

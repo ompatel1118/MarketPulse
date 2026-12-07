@@ -232,3 +232,8 @@ F01-F09 phase notes below this point record their historical state at the end of
 ## B05 Progress Addendum
 - [x] Rechecked Atlas test prerequisites without displaying secret values; the provided Atlas URI matches the project username/host and is not an eligible disposable test connection.
 - [ ] Real Atlas persistence/rollback, four-role acceptance, database-backed Socket.IO, and authenticated browser workflows remain unrun until a separate test user/database/drop opt-in is supplied.
+
+## B06 Progress Addendum
+- [x] Backend performance review removed the task reminder scheduler's per-task notification existence read and added a compound `{ userId: 1, createdAt: -1 }` notification index. Regression coverage passes; backend suite: 40 passed, 0 failed, 1 guarded Atlas test skipped.
+- [ ] Query-plan/latency measurements and Atlas index-build verification were not run; no measured performance gain is claimed. Existing task summary queries were retained.
+- Decisions: notification list reads filter on `userId` and sort by `createdAt` descending, so keep the compound index. Task due reminders use the unique `dedupeKey` index for idempotency instead of a preliminary read per task.

@@ -35,43 +35,35 @@ const publishNotification = (notification) => {
   }
 };
 
-const startTaskDueCheck = () => {
-  const checkDueTasks = async () => {
-    if (mongoose.connection.readyState !== 1) return;
-    try {
-      const now = new Date();
-      const in24Hours = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-      const tasks = await Task.find({
-        status: { $ne: 'Completed' },
-        dueDate: { $gte: now, $lte: in24Hours }
+const checkDueTasks = async () => {
+  if (mongoose.connection.readyState !== 1) return;
+  try {
+    const now = new Date();
+    const in24Hours = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const tasks = await Task.find({
+      status: { $ne: 'Completed' },
+      dueDate: { $gte: now, $lte: in24Hours }
+    });
+
+    for (const task of tasks) {
+      await createNotification({
+        userId: task.assignedTo,
+        type: 'task_due_soon',
+        message: `Task due soon: ${task.title}`,
+        link: `/tasks/${task._id}`,
+        relatedTask: task._id,
+        dedupeKey: `task-due:${task._id}:${new Date(task.dueDate).toISOString().slice(0, 10)}`
       });
-
-      for (const task of tasks) {
-        const existing = await Notification.findOne({
-          userId: task.assignedTo,
-          type: 'task_due_soon',
-          link: `/tasks/${task._id}`,
-          createdAt: { $gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) }
-        });
-        if (!existing) {
-          await createNotification({
-            userId: task.assignedTo,
-            type: 'task_due_soon',
-            message: `Task due soon: ${task.title}`,
-            link: `/tasks/${task._id}`,
-            relatedTask: task._id,
-            dedupeKey: `task-due:${task._id}:${now.toISOString().slice(0, 10)}`
-          });
-        }
-      }
-    } catch (error) {
-      console.error('Task due notification check failed:', error.message);
     }
-  };
+  } catch (error) {
+    console.error('Task due notification check failed:', error.message);
+  }
+};
 
+const startTaskDueCheck = () => {
   checkDueTasks();
   const timer = setInterval(checkDueTasks, 60 * 60 * 1000);
   timer.unref();
 };
 
-module.exports = { createNotification, publishNotification, setNotificationSocket, startTaskDueCheck };
+module.exports = { createNotification, publishNotification, setNotificationSocket, checkDueTasks, startTaskDueCheck };

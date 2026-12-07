@@ -5,8 +5,7 @@ const notificationSchema = new mongoose.Schema(
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
-      index: true
+      required: true
     },
     type: {
       type: String,
@@ -42,5 +41,9 @@ const notificationSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Supports per-user notification reads ordered by newest first; the userId prefix
+// also supports equality-only filters that previously used a standalone index.
+notificationSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Notification', notificationSchema);

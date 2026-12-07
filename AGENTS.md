@@ -237,3 +237,10 @@ F01-F09 phase notes below this point record their historical state at the end of
 - [x] Backend performance review removed the task reminder scheduler's per-task notification existence read and added a compound `{ userId: 1, createdAt: -1 }` notification index. Regression coverage passes; backend suite: 40 passed, 0 failed, 1 guarded Atlas test skipped.
 - [ ] Query-plan/latency measurements and Atlas index-build verification were not run; no measured performance gain is claimed. Existing task summary queries were retained.
 - Decisions: notification list reads filter on `userId` and sort by `createdAt` descending, so keep the compound index. Task due reminders use the unique `dedupeKey` index for idempotency instead of a preliminary read per task.
+
+## B07 Progress Addendum
+- [x] Due-task reminders now project only `_id`, `assignedTo`, `title`, and `dueDate`, then check existing dedupe keys in batches capped at 500. Regression tests cover repeats, exact due-date changes, and unique-key race recovery.
+- [x] Safe mock measurement: 501 tasks over three runs made 3 task queries, 6 batched notification-key lookups, 502 recipient lookups/creates, and 0 normal-path duplicate-key reads. This does not measure MongoDB latency.
+- [x] Backend suite: 41 passed, 0 failed, 1 guarded Atlas integration test skipped; `git diff --check` passes.
+- [ ] Live notification query plan, actual compound-index build, and database timing remain blocked until a dedicated disposable Atlas URI/user/database and explicit drop opt-in are available. Never use the project database for destructive tests.
+- [ ] Carry these live Atlas checks into B08; no other backend query/index changes were justified without query-plan evidence.

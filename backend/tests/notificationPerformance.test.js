@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
 const Task = require('../models/Task');
 const User = require('../models/User');
-const { checkDueTasks } = require('../services/notificationService');
+const { checkDueTasks, createNotification, setNotificationSocket } = require('../services/notificationService');
 
 test('notification indexes support per-user newest-first reads without a redundant user-only index', () => {
   const indexes = Notification.schema.indexes().map(([keys]) => keys);
@@ -13,37 +13,124 @@ test('notification indexes support per-user newest-first reads without a redunda
   assert.ok(!indexes.some((keys) => Object.keys(keys).length === 1 && keys.userId === 1));
 });
 
-test('due-task notifications use dedupe keys instead of an existence read per task', async (t) => {
+test('due-task reminders use bounded key lookups, dedupe repeated runs, and allow due-date changes', async (t) => {
   const previousReadyState = mongoose.connection.readyState;
   mongoose.connection.readyState = 1;
   t.after(() => { mongoose.connection.readyState = previousReadyState; });
 
   const assignedTo = new mongoose.Types.ObjectId();
-  const tasks = [
-    { _id: new mongoose.Types.ObjectId(), assignedTo, title: 'Prepare proposal', dueDate: new Date('2026-12-08T10:00:00.000Z') },
-    { _id: new mongoose.Types.ObjectId(), assignedTo, title: 'Review renewal', dueDate: new Date('2026-12-09T10:00:00.000Z') }
-  ];
+  const originalDueDate = new Date(Date.now() + 4 * 60 * 60 * 1000);
+  const tasks = Array.from({ length: 501 }, (_, index) => ({
+    _id: new mongoose.Types.ObjectId(),
+    assignedTo,
+    title: `Prepare proposal ${index}`,
+    dueDate: new Date(originalDueDate)
+  }));
+  let createAttempts = 0;
   let findOneCalls = 0;
+  let keyLookupCalls = 0;
+  let taskQueryCalls = 0;
+  let userLookupCalls = 0;
+  const stored = new Map();
   const created = [];
 
-  t.mock.method(Task, 'find', async (filter) => {
+  t.mock.method(Task, 'find', (filter) => {
+    taskQueryCalls += 1;
     assert.deepEqual(filter.status, { $ne: 'Completed' });
     assert.ok(filter.dueDate.$gte instanceof Date);
     assert.ok(filter.dueDate.$lte instanceof Date);
-    return tasks;
+    return {
+      select(fields) {
+        assert.equal(fields, '_id assignedTo title dueDate');
+        return this;
+      },
+      lean() { return Promise.resolve(tasks); }
+    };
   });
-  t.mock.method(User, 'findById', () => ({
-    select() { return Promise.resolve({ preferences: { inAppNotifications: true } }); }
-  }));
-  t.mock.method(Notification, 'findOne', async () => { findOneCalls += 1; return null; });
+  t.mock.method(User, 'findById', () => {
+    userLookupCalls += 1;
+    return {
+      select() { return Promise.resolve({ preferences: { inAppNotifications: true } }); }
+    };
+  });
+  t.mock.method(Notification, 'findOne', async ({ dedupeKey }) => {
+    findOneCalls += 1;
+    return stored.get(dedupeKey) || null;
+  });
+  t.mock.method(Notification, 'find', (filter) => {
+    keyLookupCalls += 1;
+    assert.ok(filter.dedupeKey.$in.length <= 500);
+    return {
+      select(fields) {
+        assert.equal(fields, 'dedupeKey');
+        return this;
+      },
+      lean() {
+        return Promise.resolve(filter.dedupeKey.$in
+          .filter((key) => stored.has(key))
+          .map((dedupeKey) => ({ dedupeKey })));
+      }
+    };
+  });
   t.mock.method(Notification, 'create', async (data) => {
+    createAttempts += 1;
+    if (stored.has(data.dedupeKey)) throw Object.assign(new Error('duplicate key'), { code: 11000 });
+    stored.set(data.dedupeKey, data);
     created.push(data);
     return data;
   });
 
   await checkDueTasks();
+  assert.equal(taskQueryCalls, 1);
+  assert.equal(keyLookupCalls, 2, '501 tasks use two bounded key lookups of at most 500 keys');
+  assert.equal(findOneCalls, 0, 'normal runs do not use duplicate-key recovery reads');
+  assert.equal(createAttempts, tasks.length);
+  assert.equal(userLookupCalls, tasks.length);
 
-  assert.equal(created.length, tasks.length);
-  assert.deepEqual(created.map(({ dedupeKey }) => dedupeKey), tasks.map((task) => `task-due:${task._id}:${task.dueDate.toISOString().slice(0, 10)}`));
+  await checkDueTasks();
+  assert.equal(taskQueryCalls, 2);
+  assert.equal(keyLookupCalls, 4);
   assert.equal(findOneCalls, 0);
+  assert.equal(createAttempts, tasks.length, 'already-notified tasks do not attempt duplicate inserts');
+  assert.equal(stored.size, tasks.length, 'repeated runs do not create duplicate notifications');
+
+  tasks[0].dueDate = new Date(originalDueDate.getTime() + 30 * 60 * 1000);
+  await checkDueTasks();
+  assert.equal(taskQueryCalls, 3);
+  assert.equal(keyLookupCalls, 6);
+  assert.equal(findOneCalls, 0);
+  assert.equal(stored.size, tasks.length + 1, 'a changed due date may receive its own reminder');
+  assert.equal(createAttempts, tasks.length + 1);
+  const createdKeys = new Set(created.map(({ dedupeKey }) => dedupeKey));
+  assert.equal(createdKeys.size, tasks.length + 1);
+  assert.ok(createdKeys.has(`task-due:${tasks[0]._id}:${originalDueDate.toISOString()}`));
+  assert.ok(createdKeys.has(`task-due:${tasks[0]._id}:${tasks[0].dueDate.toISOString()}`));
+  assert.equal(userLookupCalls, tasks.length + 1, 'recipient lookups happen only for newly created reminders');
+});
+
+test('concurrent duplicate-key handling returns the existing notification without publishing twice', async (t) => {
+  const recipient = new mongoose.Types.ObjectId();
+  const existing = { _id: new mongoose.Types.ObjectId(), userId: recipient, dedupeKey: 'task-due:race:2026-12-08' };
+  let fallbackReads = 0;
+  let publishes = 0;
+
+  t.mock.method(User, 'findById', () => ({
+    select() { return Promise.resolve({ preferences: { inAppNotifications: true } }); }
+  }));
+  t.mock.method(Notification, 'create', async () => {
+    throw Object.assign(new Error('duplicate key'), { code: 11000 });
+  });
+  t.mock.method(Notification, 'findOne', async ({ dedupeKey }) => {
+    fallbackReads += 1;
+    assert.equal(dedupeKey, existing.dedupeKey);
+    return existing;
+  });
+  setNotificationSocket({ to: () => ({ emit: () => { publishes += 1; } }) });
+  t.after(() => setNotificationSocket(null));
+
+  const result = await createNotification({ userId: recipient, message: 'Task due soon', dedupeKey: existing.dedupeKey });
+
+  assert.equal(result, existing);
+  assert.equal(fallbackReads, 1);
+  assert.equal(publishes, 0);
 });

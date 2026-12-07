@@ -465,3 +465,14 @@ F11 remains open because production password-reset delivery, browser responsive 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-07 | Reduce notification query work | Remove the reminder scheduler's per-task existence read and index the user notification sort path |
+
+## B07 Performance Verification
+- PASS: reminder checks now load only `_id`, `assignedTo`, `title`, and `dueDate`, then look up existing dedupe keys in batches of at most 500. The unique index remains the concurrency safeguard.
+- PASS: safe mock-backed measurement used 501 due tasks across three runs: 3 task queries, 6 notification key lookups (2 per run), 502 recipient lookups and creates, and 0 normal-path `findOne` duplicate-key reads. Repeated tasks were skipped; changing one due timestamp produced one new reminder. These are model-call counts, not MongoDB latency measurements.
+- PASS: focused regressions cover the compound schema index, 500-key batch bound, repeated-run deduplication, exact due-date changes, and duplicate-key race fallback without duplicate Socket.IO publication.
+- PASS: full backend suite passed: 41 passed, 0 failed, 1 guarded Atlas integration test skipped; `git diff --check` passes.
+- BLOCKED: no dedicated `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, or `MONGODB_TEST_ALLOW_DROP=1` is configured. No MongoDB `explain()` plan, live index build, or database timing was run; the project DB was not used.
+- NOT RUN: other query/index changes were not made because no safe query plan or measured hotspot demonstrated that they would help. Existing API, role, transaction, and pagination behavior was retained.
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-07 | Verify notification reminder batching and deduplication | Bound lookup batches, measure safe model-call counts, and preserve idempotency across repeats and due-date changes |

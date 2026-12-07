@@ -35,6 +35,9 @@ const publishNotification = (notification) => {
   }
 };
 
+const DUE_NOTIFICATION_BATCH_SIZE = 500;
+const dueNotificationKey = (task) => `task-due:${task._id}:${new Date(task.dueDate).toISOString()}`;
+
 const checkDueTasks = async () => {
   if (mongoose.connection.readyState !== 1) return;
   try {
@@ -43,17 +46,27 @@ const checkDueTasks = async () => {
     const tasks = await Task.find({
       status: { $ne: 'Completed' },
       dueDate: { $gte: now, $lte: in24Hours }
-    });
+    }).select('_id assignedTo title dueDate').lean();
 
-    for (const task of tasks) {
-      await createNotification({
-        userId: task.assignedTo,
-        type: 'task_due_soon',
-        message: `Task due soon: ${task.title}`,
-        link: `/tasks/${task._id}`,
-        relatedTask: task._id,
-        dedupeKey: `task-due:${task._id}:${new Date(task.dueDate).toISOString().slice(0, 10)}`
-      });
+    for (let start = 0; start < tasks.length; start += DUE_NOTIFICATION_BATCH_SIZE) {
+      const batch = tasks.slice(start, start + DUE_NOTIFICATION_BATCH_SIZE);
+      const notificationsByKey = await Notification.find({
+        dedupeKey: { $in: batch.map(dueNotificationKey) }
+      }).select('dedupeKey').lean();
+      const existingKeys = new Set(notificationsByKey.map((notification) => notification.dedupeKey));
+
+      for (const task of batch) {
+        const dedupeKey = dueNotificationKey(task);
+        if (existingKeys.has(dedupeKey)) continue;
+        await createNotification({
+          userId: task.assignedTo,
+          type: 'task_due_soon',
+          message: `Task due soon: ${task.title}`,
+          link: `/tasks/${task._id}`,
+          relatedTask: task._id,
+          dedupeKey
+        });
+      }
     }
   } catch (error) {
     console.error('Task due notification check failed:', error.message);

@@ -476,3 +476,14 @@ F11 remains open because production password-reset delivery, browser responsive 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-07 | Verify notification reminder batching and deduplication | Bound lookup batches, measure safe model-call counts, and preserve idempotency across repeats and due-date changes |
+
+## B08 Real MongoDB Performance Verification
+- PASS: shell and `backend/.env` presence checks found no `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, or `MONGODB_TEST_ALLOW_DROP`; no secret values were printed. Without the test URI, a separate test user could not be verified. No MongoDB connection or destructive operation was attempted.
+- PASS: a focused guard test now verifies missing Atlas test credentials are rejected before connection configuration. Existing tests also verify the unique disposable database-name, separate-user, and explicit-drop guards.
+- PASS: full backend suite passed: 42 passed, 0 failed, 1 guarded Atlas integration test skipped; notification schema and B07 mock regressions passed; `git diff --check` passes.
+- BLOCKED: live `{ userId: 1, createdAt: -1 }` index verification, notification-list and reminder `explain()` plans, and actual MongoDB timing require the missing dedicated disposable test settings.
+- NOT RUN: the mock call counts remain code-path measurements only. No live result exists to compare against them, and no performance gain is claimed.
+- Carry to B09: supply a dedicated disposable Atlas test URI/user/database and explicit drop opt-in, then verify the index, query plans, and real notification-list/reminder timings without using the project DB.
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-07 | Check isolated MongoDB performance prerequisites | Reject unsafe or incomplete test setup and record why live query-plan/index/timing checks remain blocked |

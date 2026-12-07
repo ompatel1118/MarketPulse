@@ -244,3 +244,9 @@ F01-F09 phase notes below this point record their historical state at the end of
 - [x] Backend suite: 41 passed, 0 failed, 1 guarded Atlas integration test skipped; `git diff --check` passes.
 - [ ] Live notification query plan, actual compound-index build, and database timing remain blocked until a dedicated disposable Atlas URI/user/database and explicit drop opt-in are available. Never use the project database for destructive tests.
 - [ ] Carry these live Atlas checks into B08; no other backend query/index changes were justified without query-plan evidence.
+
+## B08 Progress Addendum
+- [x] Checked test-setting presence without displaying values: `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, and `MONGODB_TEST_ALLOW_DROP` are absent from shell and `backend/.env`; no isolated test user can be verified without the URI.
+- [x] Added and ran a guard regression that rejects missing Atlas credentials before connection setup. Backend suite: 42 passed, 0 failed, 1 guarded Atlas test skipped; `git diff --check` passes.
+- [ ] Live compound-index verification, `explain()` plans, and MongoDB timings remain blocked. No project DB connection or destructive operation was attempted.
+- [ ] Carry B06/B07 live index, query-plan, and timing checks into B09; compare real results with the B07 mock call counts only when an isolated database is available.

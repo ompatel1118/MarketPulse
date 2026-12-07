@@ -9,6 +9,7 @@ import SearchBar from '../components/SearchBar'
 import Table from '../components/Table'
 import Toast from '../components/Toast'
 import { Badge, Button, PageHeader, Select } from '../components/UI'
+import useAuth from '../context/useAuth'
 import { contactStatuses } from '../data/contactsData'
 import { contactStatusTone, formatContactDate, getContactSummary, getVisibleContacts, paginateContacts } from '../utils/contactUtils'
 
@@ -23,6 +24,8 @@ function getContactName(contact) {
 }
 
 export default function ContactsPage() {
+  const { user } = useAuth()
+  const canEdit = ['admin', 'sales_manager', 'sales_rep'].includes(user?.role)
   const { contacts, companies, addContact, updateContact, removeContact } = useOutletContext()
   const [search, setSearch] = useState('')
   const [companyId, setCompanyId] = useState('all')
@@ -104,32 +107,31 @@ export default function ContactsPage() {
     { key: 'phone', label: 'Phone', render: (contact) => contact.phone || '—' },
     { key: 'location', label: 'Location' },
     { key: 'status', label: 'Status', render: (contact) => <Badge tone={contactStatusTone(contact.status)}>{contact.status}</Badge> },
-    { key: 'lastActivity', label: 'Last activity', render: (contact) => <span title="Illustrative activity">{formatContactDate(contact.lastActivity)}</span> },
+    { key: 'lastActivity', label: 'Last updated', render: (contact) => <span>{formatContactDate(contact.lastActivity)}</span> },
     { key: 'actions', label: 'Actions', render: (contact) => (
       <div className="company-row-actions" role="group" aria-label={`Actions for ${getContactName(contact)}`}>
         <Link className="button button-quiet button-small" to={`/contacts/${contact.id}`}>View</Link>
-        <Button variant="secondary" className="button-small" aria-label={`Edit ${getContactName(contact)}`} onClick={() => openEdit(contact)}>Edit</Button>
-        <Button variant="danger" className="button-small" aria-label={`Delete ${getContactName(contact)}`} onClick={() => setContactToDelete(contact)}>Delete</Button>
+        {canEdit && <Button variant="secondary" className="button-small" aria-label={`Edit ${getContactName(contact)}`} onClick={() => openEdit(contact)}>Edit</Button>}
+        {canEdit && <Button variant="danger" className="button-small" aria-label={`Delete ${getContactName(contact)}`} onClick={() => setContactToDelete(contact)}>Delete</Button>}
       </div>
     ) },
   ]
 
   return (
     <div className="contacts-page">
-      <PageHeader eyebrow="Sales · Relationships" title="Contacts" description="Manage people and the relationships they have with your company accounts." actions={<Button onClick={() => { setSelectedContact(null); setFormMode('add') }}><span aria-hidden="true">+</span> Add contact</Button>} />
-      <p className="companies-demo-note" role="note"><span>Contact records and company relationships are loaded from the connected workspace.</span></p>
+      <PageHeader eyebrow="Sales · Relationships" title="Contacts" description="Manage people and the relationships they have with your company accounts." actions={canEdit ? <Button onClick={() => { setSelectedContact(null); setFormMode('add') }}><span aria-hidden="true">+</span> Add contact</Button> : null} />
 
       {toast && <div className="companies-toast"><Toast message={toast.message} tone={toast.tone} /></div>}
 
-      <section className="company-summary-grid" aria-label="Illustrative contact summary">
-        <SummaryCard label="Total Contacts" value={summary.total} description="All sample contacts" icon="users" tone="blue" />
+      <section className="company-summary-grid" aria-label="Contact summary">
+        <SummaryCard label="Total Contacts" value={summary.total} description="Saved contacts" icon="users" tone="blue" />
         <SummaryCard label="Active Contacts" value={summary.active} description="Status: Active" icon="check" tone="green" />
         <SummaryCard label="New Contacts" value={summary.newContacts} description="Status: New" icon="target" tone="navy" />
         <SummaryCard label="Linked to Companies" value={summary.linked} description="Valid company relationships" icon="building" tone="amber" />
       </section>
 
       <section className="company-list-panel" aria-labelledby="contact-list-title">
-        <header className="company-list-heading"><div><h2 id="contact-list-title">Contact directory</h2><p>Search, filter, and update this illustrative list.</p></div><Badge tone="neutral">{filteredContacts.length} {filteredContacts.length === 1 ? 'record' : 'records'}</Badge></header>
+        <header className="company-list-heading"><div><h2 id="contact-list-title">Contact directory</h2><p>Search, filter, and manage saved contacts.</p></div><Badge tone="neutral">{filteredContacts.length} {filteredContacts.length === 1 ? 'record' : 'records'}</Badge></header>
 
         <div className="contacts-filter-bar">
           <SearchBar className="contacts-search" label="Search contacts" placeholder="Name, email, title, or company" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
@@ -148,15 +150,15 @@ export default function ContactsPage() {
           <Button variant="secondary" className="company-reset-button" onClick={resetFilters} disabled={!filtersActive}>Reset</Button>
         </div>
 
-        <div className="company-results-caption" aria-live="polite"><span>Showing {pageData.start}–{pageData.end} of {filteredContacts.length} illustrative contacts</span><span>Sorted by {sort === 'name-asc' ? 'name A to Z' : sort === 'name-desc' ? 'name Z to A' : sort === 'company-asc' ? 'company name' : 'most recent activity'}</span></div>
-        <div className="contacts-table-wrap"><Table columns={columns} rows={pageData.rows} caption="Illustrative contacts with company relationships, status, and activity dates." emptyMessage="No contacts match these search and filter settings. Reset filters or try another search." /></div>
+        <div className="company-results-caption" aria-live="polite"><span>Showing {pageData.start}–{pageData.end} of {filteredContacts.length} contacts</span><span>Sorted by {sort === 'name-asc' ? 'name A to Z' : sort === 'name-desc' ? 'name Z to A' : sort === 'company-asc' ? 'company name' : 'most recent activity'}</span></div>
+        <div className="contacts-table-wrap"><Table columns={columns} rows={pageData.rows} caption="Contacts with company relationships, status, and update dates." emptyMessage="No contacts match these search and filter settings. Reset filters or try another search." /></div>
         <Pagination page={pageData.page} totalPages={pageData.pageCount} onChange={setPage} />
       </section>
 
       <Modal open={Boolean(formMode)} title={formMode === 'edit' ? 'Edit contact' : 'Add contact'} onClose={() => { setFormMode(null); setSelectedContact(null) }}>
         {formMode && <ContactForm key={`${formMode}-${selectedContact?.id || 'new'}`} contact={formMode === 'edit' ? selectedContact : null} companies={companies} onSave={saveContact} onCancel={() => { setFormMode(null); setSelectedContact(null) }} />}
       </Modal>
-      <ConfirmationDialog open={Boolean(contactToDelete)} title="Delete contact?" message={contactToDelete ? `This removes ${getContactName(contactToDelete)} from the local demo list in this browser session. It does not delete a database record.` : ''} confirmLabel="Delete contact" destructive onConfirm={confirmDelete} onCancel={() => setContactToDelete(null)} />
+      <ConfirmationDialog open={Boolean(contactToDelete)} title="Delete contact?" message={contactToDelete ? `Delete ${getContactName(contactToDelete)}? Contacts linked to existing leads or tasks must have those records reassigned first.` : ''} confirmLabel="Delete contact" destructive onConfirm={confirmDelete} onCancel={() => setContactToDelete(null)} />
     </div>
   )
 }

@@ -7,6 +7,7 @@ const User = require('../models/User');
 const Task = require('../models/Task');
 const Activity = require('../models/Activity');
 const CampaignAccount = require('../models/CampaignAccount');
+const Notification = require('../models/Notification');
 
 const dashboard = async (req, res, next) => {
   try {
@@ -101,7 +102,7 @@ const overview = async (req, res, next) => {
       taskScope.assignedTo = req.user._id;
     }
     const companyIds = await Company.find(companyScope).distinct('_id');
-    const [totalCompanies, totalContacts, totalLeads, highIntentCompanies, leadsByStatus, campaignsByStatus, taskTotal, taskCompleted, overdueTasks, notificationCount, intentDistribution, activities] = await Promise.all([
+    const [totalCompanies, totalContacts, totalLeads, highIntentCompanies, leadsByStatus, campaignsByStatus, taskTotal, taskCompleted, overdueTasks, notificationCount, intentDistribution, activities, tasksByStatus, tasksByPriority, activityByType, campaignPerformance] = await Promise.all([
       Company.countDocuments(companyScope),
       Contact.countDocuments({ companyId: { $in: companyIds } }),
       Lead.countDocuments(leadScope),
@@ -117,7 +118,21 @@ const overview = async (req, res, next) => {
         { $group: { _id: { $switch: { branches: [{ case: { $lt: ['$intentScore', 40] }, then: 'Low' }, { case: { $lt: ['$intentScore', 70] }, then: 'Medium' }], default: 'High' } }, count: { $sum: 1 } } },
         { $sort: { _id: 1 } }
       ]),
-      Activity.find({ companyId: { $in: companyIds }, occurredAt: { $gte: since } }).populate('companyId', 'name').sort({ occurredAt: -1 }).limit(10).select('eventType page scoreAwarded occurredAt companyId')
+      Activity.find({ companyId: { $in: companyIds }, occurredAt: { $gte: since } }).populate('companyId', 'name').sort({ occurredAt: -1 }).limit(10).select('eventType page scoreAwarded occurredAt companyId'),
+      Task.aggregate([{ $match: taskScope }, { $group: { _id: '$status', count: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+      Task.aggregate([{ $match: taskScope }, { $group: { _id: '$priority', count: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+      Activity.aggregate([
+        { $match: { companyId: { $in: companyIds }, occurredAt: { $gte: since } } },
+        { $group: { _id: '$eventType', count: { $sum: 1 }, totalScore: { $sum: '$scoreAwarded' } } },
+        { $sort: { count: -1 } }
+      ]),
+      Campaign.aggregate([
+        { $match: { isArchived: false } },
+        { $lookup: { from: 'campaignaccounts', localField: '_id', foreignField: 'campaignId', as: 'accounts' } },
+        { $project: { name: 1, status: 1, totalTargeted: { $size: '$accounts' }, engaged: { $size: { $filter: { input: '$accounts', as: 'a', cond: { $eq: ['$$a.status', 'Engaged'] } } } }, converted: { $size: { $filter: { input: '$accounts', as: 'a', cond: { $eq: ['$$a.status', 'Converted'] } } } } } },
+        { $sort: { totalTargeted: -1 } },
+        { $limit: 8 }
+      ])
     ]);
     res.status(200).json({
       rangeDays: days,
@@ -133,7 +148,7 @@ const overview = async (req, res, next) => {
         overdueTasks,
         unreadNotifications: notificationCount
       },
-      charts: { leadsByStatus, campaignsByStatus, intentDistribution },
+      charts: { leadsByStatus, campaignsByStatus, intentDistribution, tasksByStatus, tasksByPriority, activityByType, campaignPerformance },
       recentActivity: activities.map((activity) => ({
         id: String(activity._id),
         companyId: activity.companyId?._id ? String(activity.companyId._id) : '',

@@ -1,80 +1,381 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Button, EmptyState, ErrorState, Input, LoadingState, PageHeader, Select } from '../components/UI'
+import ConfirmationDialog from '../components/ConfirmationDialog'
+import Icon from '../components/Icon'
 import Modal from '../components/Modal'
 import Pagination from '../components/Pagination'
+import SearchBar from '../components/SearchBar'
+import Table from '../components/Table'
+import Toast from '../components/Toast'
+import { Badge, Button, ErrorState, LoadingState, PageHeader, Select } from '../components/UI'
 import TaskForm from '../components/tasks/TaskForm'
-import api from '../services/api'
 import useAuth from '../context/useAuth'
+import useDebounce from '../hooks/useDebounce'
+import api from '../services/api'
+import { fetchAllRecords } from '../services/collectionApi'
+import { formatTaskDate, isTaskOverdue, taskPriorities, taskPriorityTone, taskStatuses, taskStatusTone } from '../utils/taskUtils'
 
-const PAGE_SIZE = 10
+const PAGE_SIZE = 8
 const managers = ['admin', 'sales_manager', 'marketing_manager']
-const idOf = (value) => value && typeof value === 'object' ? value._id || value.id : value
-const taskTone = (task) => task.status === 'Completed' ? 'green' : task.isOverdue ? 'red' : task.status === 'In Progress' ? 'blue' : 'amber'
+const idOf = (value) => (value && typeof value === 'object' ? value._id || value.id : value) || ''
+
+function SummaryCard({ label, value, description, icon, tone }) {
+  return (
+    <article className="company-summary-card">
+      <div className="company-summary-heading">
+        <span>{label}</span>
+        <span className={`company-summary-icon company-icon-${tone}`} aria-hidden="true"><Icon name={icon} size={17} /></span>
+      </div>
+      <strong>{value}</strong>
+      <p>{description}</p>
+    </article>
+  )
+}
 
 export default function TasksPage() {
   const { user } = useAuth()
   const isManager = managers.includes(user?.role)
+  const currentUserId = idOf(user)
   const [tasks, setTasks] = useState([])
-  const [counts, setCounts] = useState({ open: 0, overdue: 0, complete: 0 })
+  const [summary, setSummary] = useState({ total: 0, pending: 0, inProgress: 0, completed: 0, open: 0, overdue: 0 })
   const [refs, setRefs] = useState({ users: [], companies: [], contacts: [], leads: [], campaigns: [] })
-  const [status, setStatus] = useState('')
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebounce(search, 250)
+  const [status, setStatus] = useState('')
+  const [priority, setPriority] = useState('')
+  const [overdueOnly, setOverdueOnly] = useState('')
+  const [assignedTo, setAssignedTo] = useState('')
+  const [sort, setSort] = useState('dueDate:asc')
   const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null)
+  const [taskToDelete, setTaskToDelete] = useState(null)
   const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState('')
+  const [toast, setToast] = useState(null)
+  const toastTimer = useRef(null)
   const [reload, setReload] = useState(0)
+
+  const notify = useCallback((message, tone = 'success') => {
+    window.clearTimeout(toastTimer.current)
+    setToast({ message, tone })
+    toastTimer.current = window.setTimeout(() => setToast(null), 4500)
+  }, [])
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.all([
+      api.get('/api/users/assignable', { signal: controller.signal }).then(({ data }) => data.data || []),
+      fetchAllRecords('/api/companies', {}, controller.signal),
+      fetchAllRecords('/api/contacts', {}, controller.signal),
+      fetchAllRecords('/api/leads', {}, controller.signal),
+      fetchAllRecords('/api/campaigns', {}, controller.signal),
+    ]).then(([users, companies, contacts, leads, campaigns]) => {
+      setRefs({
+        users: users.map((x) => ({ ...x, id: idOf(x) })),
+        companies: companies.map((x) => ({ ...x, id: idOf(x) })),
+        contacts: contacts.map((x) => ({ ...x, id: idOf(x), companyId: idOf(x.companyId) })),
+        leads: leads.map((x) => ({ ...x, id: idOf(x), name: x.title, companyId: idOf(x.companyId) })),
+        campaigns: campaigns.map((x) => ({ ...x, id: idOf(x), targetCompanyIds: (x.targetCompanyIds || []).map(idOf) })),
+      })
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [])
 
   const load = useCallback(async (signal) => {
     setError('')
+    const [sortBy, order] = sort.split(':')
     try {
-      const [taskResponse, pendingCount, progressCount, completeCount, overdueCount, ...referenceResponses] = await Promise.all([
-        api.get('/api/tasks', { params: { page, limit: PAGE_SIZE, status: status || undefined, search: search.trim() || undefined }, signal }),
-        api.get('/api/tasks', { params: { limit: 1, status: 'Pending' }, signal }), api.get('/api/tasks', { params: { limit: 1, status: 'In Progress' }, signal }),
-        api.get('/api/tasks', { params: { limit: 1, status: 'Completed' }, signal }), api.get('/api/tasks', { params: { limit: 1, overdue: 'true' }, signal }),
-        api.get('/api/users/assignable', { signal }), api.get('/api/companies', { params: { limit: 100 }, signal }),
-        api.get('/api/contacts', { params: { limit: 100 }, signal }), api.get('/api/leads', { params: { limit: 100 }, signal }), api.get('/api/campaigns', { params: { limit: 100 }, signal })
-      ])
-      const rows = taskResponse.data.data
-      setTasks(rows)
-      setTotalPages(Math.max(1, taskResponse.data.totalPages || 1))
-      setCounts({ open: pendingCount.data.total + progressCount.data.total, overdue: overdueCount.data.total, complete: completeCount.data.total })
-      const [users, companies, contacts, leads, campaigns] = referenceResponses.map((response) => response.data.data || [])
-      setRefs({ users: users.map((x) => ({ ...x, id: idOf(x) })), companies: companies.map((x) => ({ ...x, id: idOf(x) })), contacts: contacts.map((x) => ({ ...x, id: idOf(x), companyId: idOf(x.companyId) })), leads: leads.map((x) => ({ ...x, id: idOf(x), companyId: idOf(x.companyId) })), campaigns: campaigns.map((x) => ({ ...x, id: idOf(x), targetCompanyIds: (x.targetCompanyIds || []).map(idOf) })) })
+      const { data } = await api.get('/api/tasks', {
+        params: {
+          page,
+          limit: PAGE_SIZE,
+          status: status || undefined,
+          priority: priority || undefined,
+          overdue: overdueOnly === 'true' ? 'true' : undefined,
+          assignedTo: assignedTo || undefined,
+          search: debouncedSearch.trim() || undefined,
+          sortBy,
+          order,
+        },
+        signal,
+      })
+      setTasks(data.data || [])
+      setTotal(data.total || 0)
+      setTotalPages(Math.max(1, data.totalPages || 1))
+      if (data.summary) setSummary(data.summary)
     } catch (e) {
-      if (!['CanceledError', 'AbortError'].includes(e.name)) setError(e.response?.data?.message || 'Tasks could not be loaded.')
-    } finally { setLoading(false) }
-  }, [page, status, search])
+      if (!['CanceledError', 'AbortError'].includes(e.name)) {
+        setError(e.response?.data?.message || 'Tasks could not be loaded.')
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [page, status, priority, overdueOnly, assignedTo, debouncedSearch, sort])
 
-  useEffect(() => { const controller = new AbortController(); Promise.resolve().then(() => load(controller.signal)); return () => controller.abort() }, [load, reload])
-  const save = async (payload) => {
-    setSaving(true); setMessage('')
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.resolve().then(() => load(controller.signal))
+    return () => controller.abort()
+  }, [load, reload])
+
+  const saveTask = async (payload) => {
+    setSaving(true)
     try {
-      if (editing?._id) await api.put(`/api/tasks/${editing._id}`, payload)
-      else await api.post('/api/tasks', payload)
-      setEditing(null); setMessage('Task saved.'); setReload((x) => x + 1)
-    } catch (e) { setMessage(e.response?.data?.message || 'Task could not be saved.') }
-    finally { setSaving(false) }
+      if (editing?._id) {
+        await api.put(`/api/tasks/${editing._id}`, payload)
+        notify(`"${payload.title}" was updated.`)
+      } else {
+        await api.post('/api/tasks', payload)
+        notify('Task created.')
+      }
+      setEditing(null)
+      setReload((x) => x + 1)
+    } catch (e) {
+      notify(e.response?.data?.message || 'Task could not be saved.', 'error')
+    } finally {
+      setSaving(false)
+    }
   }
-  const remove = async (task) => {
-    if (!window.confirm(`Delete “${task.title}”?`)) return
-    try { await api.delete(`/api/tasks/${task._id}`); setReload((x) => x + 1) }
-    catch (e) { setMessage(e.response?.data?.message || 'Task could not be deleted.') }
+
+  const confirmDelete = async () => {
+    if (!taskToDelete) return
+    const title = taskToDelete.title
+    try {
+      await api.delete(`/api/tasks/${taskToDelete._id}`)
+      notify(`"${title}" was deleted.`)
+      setTaskToDelete(null)
+      setReload((x) => x + 1)
+    } catch (e) {
+      notify(e.response?.data?.message || 'Task could not be deleted.', 'error')
+      setTaskToDelete(null)
+    }
   }
-  const changeStatus = async (task, next) => {
-    try { await api.put(`/api/tasks/${task._id}`, { status: next }); setReload((x) => x + 1) }
-    catch (e) { setMessage(e.response?.data?.message || 'Task status could not be updated.') }
+
+  const changeStatus = async (task, nextStatus) => {
+    try {
+      if (nextStatus === 'Completed') await api.patch(`/api/tasks/${task._id}/complete`)
+      else await api.put(`/api/tasks/${task._id}`, { status: nextStatus })
+      notify(`Task status updated to ${nextStatus}.`)
+      setReload((x) => x + 1)
+    } catch (e) {
+      notify(e.response?.data?.message || 'Task status could not be updated.', 'error')
+    }
   }
-  return <section className="module-page">
-    <PageHeader eyebrow="Sales · Follow-up" title="Tasks" description="Assign and track follow-up work across your team." actions={<Button onClick={() => setEditing({})}>Create task</Button>} />
-    <div className="task-kpis"><article><span>Open tasks</span><strong>{counts.open}</strong></article><article><span>Overdue tasks</span><strong>{counts.overdue}</strong></article><article><span>Completed tasks</span><strong>{counts.complete}</strong></article></div>
-    <div className="task-filters"><Input label="Search tasks" placeholder="Title or description" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} /><Select label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}><option value="">All statuses</option>{['Pending', 'In Progress', 'Completed'].map((x) => <option key={x}>{x}</option>)}</Select></div>
-    {message && <p role="status" className="field-hint">{message}</p>}{error && <ErrorState title="Task error">{error}<Button variant="secondary" onClick={() => setReload((x) => x + 1)}>Retry</Button></ErrorState>}
-    {loading ? <LoadingState label="Loading tasks" /> : tasks.length ? <div className="task-table-wrap"><table className="data-table"><thead><tr><th>Task</th><th>Due</th><th>Owner</th><th>Related records</th><th>Status</th><th>Priority</th><th>Actions</th></tr></thead><tbody>{tasks.map((task) => <tr key={task._id}><td><Link to={`/tasks/${task._id}`} className="companies-name-link">{task.title}</Link><small>{task.description || 'No description'}</small></td><td>{new Date(task.dueDate).toLocaleString()}</td><td>{task.assignedTo?.name || 'Unassigned'}</td><td>{[task.companyId?.name, task.contactId && `${task.contactId.firstName} ${task.contactId.lastName}`, task.leadId?.title, task.campaignId?.name].filter(Boolean).join(' · ') || '—'}</td><td><Badge tone={taskTone(task)}>{task.isOverdue && task.status !== 'Completed' ? 'Overdue' : task.status}</Badge></td><td>{task.priority}</td><td><div className="company-row-actions">{task.status !== 'Completed' && <Select aria-label={`Status for ${task.title}`} value={task.status} onChange={(e) => changeStatus(task, e.target.value)}><option>Pending</option><option>In Progress</option><option>Completed</option></Select>}{(isManager || idOf(task.assignedTo) === user?.id || idOf(task.assignedTo) === user?._id) && <Button variant="secondary" onClick={() => setEditing(task)}>Edit</Button>}{isManager && <Button variant="danger" onClick={() => remove(task)}>Delete</Button>}</div></td></tr>)}</tbody></table><Pagination page={page} totalPages={totalPages} onChange={setPage} /></div> : <EmptyState title="No tasks found">Create a task or adjust the filters to see saved work.</EmptyState>}
-    <Modal open={Boolean(editing)} title={editing?._id ? 'Edit task' : 'Create task'} onClose={() => !saving && setEditing(null)}>{editing && <TaskForm task={editing._id ? editing : null} {...refs} isSalesRep={!isManager} onSave={save} onCancel={() => setEditing(null)} />}</Modal>
-  </section>
+
+  const filtersActive = Boolean(search.trim()) || Boolean(status) || Boolean(priority) || Boolean(overdueOnly) || Boolean(assignedTo) || sort !== 'dueDate:asc'
+  const resetFilters = () => {
+    setSearch('')
+    setStatus('')
+    setPriority('')
+    setOverdueOnly('')
+    setAssignedTo('')
+    setSort('dueDate:asc')
+    setPage(1)
+  }
+
+  const columns = [
+    {
+      key: 'title',
+      label: 'Task',
+      render: (task) => (
+        <div className="campaign-name-cell">
+          <Link to={`/tasks/${task._id}`} className="companies-name-link">{task.title}</Link>
+          <span>{task.description || 'No description'}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'dueDate',
+      label: 'Due date',
+      render: (task) => {
+        const overdue = isTaskOverdue(task)
+        return (
+          <div className="task-due-cell">
+            <span>{formatTaskDate(task.dueDate)}</span>
+            {overdue && <small className="task-overdue-text">Overdue</small>}
+          </div>
+        )
+      },
+    },
+    {
+      key: 'assignedTo',
+      label: 'Assignee',
+      render: (task) => task.assignedTo?.name || 'Unassigned',
+    },
+    {
+      key: 'relations',
+      label: 'Related records',
+      render: (task) => {
+        const links = [
+          task.companyId && <Link key="c" className="companies-name-link" to={`/companies/${task.companyId._id}`}>{task.companyId.name}</Link>,
+          task.contactId && <Link key="ct" className="companies-name-link" to={`/contacts/${task.contactId._id}`}>{task.contactId.firstName} {task.contactId.lastName}</Link>,
+          task.leadId && <Link key="l" className="companies-name-link" to={`/leads/${task.leadId._id}`}>{task.leadId.title}</Link>,
+          task.campaignId && <Link key="cp" className="companies-name-link" to={`/campaigns/${task.campaignId._id}`}>{task.campaignId.name}</Link>,
+        ].filter(Boolean)
+        return links.length ? <div className="task-related-links">{links}</div> : <span className="lead-unavailable">None</span>
+      },
+    },
+    {
+      key: 'priority',
+      label: 'Priority',
+      render: (task) => <Badge tone={taskPriorityTone(task.priority)}>{task.priority}</Badge>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (task) => {
+        const overdue = isTaskOverdue(task)
+        const canUpdate = isManager || idOf(task.assignedTo) === currentUserId
+        return (
+          <div className="lead-status-control">
+            <Badge tone={taskStatusTone(task)}>{overdue ? 'Overdue' : task.status}</Badge>
+            {canUpdate && (
+              <Select className="lead-status-select-field" aria-label={`Status for ${task.title}`} value={task.status} onChange={(e) => changeStatus(task, e.target.value)}>
+                {taskStatuses.map((item) => <option key={item} value={item}>{item}</option>)}
+              </Select>
+            )}
+          </div>
+        )
+      },
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      render: (task) => {
+        const canEdit = isManager || idOf(task.assignedTo) === currentUserId
+        return (
+          <div className="company-row-actions" role="group" aria-label={`Actions for ${task.title}`}>
+            <Link className="button button-quiet button-small" to={`/tasks/${task._id}`}>View</Link>
+            {canEdit && <Button variant="secondary" className="button-small" onClick={() => setEditing(task)}>Edit</Button>}
+            {isManager && <Button variant="danger" className="button-small" onClick={() => setTaskToDelete(task)}>Delete</Button>}
+          </div>
+        )
+      },
+    },
+  ]
+
+  const startItem = total ? (page - 1) * PAGE_SIZE + 1 : 0
+  const endItem = Math.min(page * PAGE_SIZE, total)
+
+  return (
+    <section className="companies-page">
+      <PageHeader
+        eyebrow="Sales · Follow-up"
+        title="Tasks"
+        description="Assign, schedule, and complete follow-up tasks linked to companies, contacts, leads, and campaigns."
+        actions={<Button onClick={() => setEditing({})}><span aria-hidden="true">+</span> Create task</Button>}
+      />
+
+      {toast && <div className="companies-toast"><Toast message={toast.message} tone={toast.tone} /></div>}
+
+      <section className="campaign-summary-grid" aria-label="Task summary">
+        <SummaryCard label="Total Tasks" value={summary.total} description="All assigned work" icon="check" tone="blue" />
+        <SummaryCard label="Pending" value={summary.pending} description="Waiting to start" icon="target" tone="navy" />
+        <SummaryCard label="In Progress" value={summary.inProgress} description="Actively underway" icon="chart" tone="blue" />
+        <SummaryCard label="Overdue" value={summary.overdue} description="Past due & open" icon="bell" tone="amber" />
+        <SummaryCard label="Completed" value={summary.completed} description="Finished tasks" icon="check" tone="green" />
+      </section>
+
+      <section className="company-list-panel" aria-labelledby="task-list-title">
+        <header className="company-list-heading">
+          <div>
+            <h2 id="task-list-title">Task queue</h2>
+            <p>Filter by status, priority, overdue state, or assignee.</p>
+          </div>
+          <Badge tone="neutral">{total} {total === 1 ? 'task' : 'tasks'}</Badge>
+        </header>
+
+        <div className="tasks-filter-bar">
+          <SearchBar
+            className="tasks-search"
+            label="Search tasks"
+            placeholder="Title or description"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+          />
+          <Select label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}>
+            <option value="">All statuses</option>
+            {taskStatuses.map((item) => <option key={item} value={item}>{item}</option>)}
+          </Select>
+          <Select label="Priority" value={priority} onChange={(e) => { setPriority(e.target.value); setPage(1) }}>
+            <option value="">All priorities</option>
+            {taskPriorities.map((item) => <option key={item} value={item}>{item}</option>)}
+          </Select>
+          <Select label="Schedule" value={overdueOnly} onChange={(e) => { setOverdueOnly(e.target.value); setPage(1) }}>
+            <option value="">All due dates</option>
+            <option value="true">Overdue only</option>
+          </Select>
+          {isManager && (
+            <Select label="Assignee" value={assignedTo} onChange={(e) => { setAssignedTo(e.target.value); setPage(1) }}>
+              <option value="">All team members</option>
+              {refs.users.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+            </Select>
+          )}
+          <Select label="Sort by" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1) }}>
+            <option value="dueDate:asc">Due date: soonest</option>
+            <option value="dueDate:desc">Due date: latest</option>
+            <option value="priority:desc">Priority: high to low</option>
+            <option value="createdAt:desc">Newest created</option>
+            <option value="title:asc">Title: A to Z</option>
+          </Select>
+          <Button variant="secondary" className="company-reset-button" onClick={resetFilters} disabled={!filtersActive}>Reset</Button>
+        </div>
+
+        <div className="company-results-caption" aria-live="polite">
+          <span>Showing {startItem}–{endItem} of {total} tasks</span>
+          <span>Overdue tasks are flagged automatically when past due</span>
+        </div>
+
+        {error && (
+          <ErrorState title="Tasks unavailable">
+            {error}
+            <Button variant="secondary" onClick={() => setReload((x) => x + 1)}>Retry</Button>
+          </ErrorState>
+        )}
+
+        {loading ? (
+          <LoadingState label="Loading tasks" />
+        ) : (
+          <div className="campaign-table-wrap">
+            <Table
+              columns={columns}
+              rows={tasks}
+              caption="Tasks with due dates, assignees, related CRM records, priority, and status."
+              emptyMessage="No tasks match these filters. Create a task or reset your filters."
+            />
+          </div>
+        )}
+
+        <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+      </section>
+
+      <Modal open={Boolean(editing)} title={editing?._id ? 'Edit task' : 'Create task'} onClose={() => !saving && setEditing(null)}>
+        {editing && (
+          <TaskForm
+            key={editing._id || 'new'}
+            task={editing._id ? editing : null}
+            {...refs}
+            isSalesRep={!isManager}
+            onSave={saveTask}
+            onCancel={() => setEditing(null)}
+          />
+        )}
+      </Modal>
+
+      <ConfirmationDialog
+        open={Boolean(taskToDelete)}
+        title="Delete task?"
+        message={taskToDelete ? `Delete "${taskToDelete.title}"? This removes the task and its history.` : ''}
+        confirmLabel="Delete task"
+        destructive
+        onConfirm={confirmDelete}
+        onCancel={() => setTaskToDelete(null)}
+      />
+    </section>
+  )
 }

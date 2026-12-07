@@ -59,7 +59,7 @@ const updateMySettings = async (req, res, next) => {
       updates['preferences.timezone'] = preferences.timezone;
     }
     if (!Object.keys(updates).length) throw httpError(400, 'Provide at least one setting to update');
-    const user = await User.findByIdAndUpdate(req.user._id, { $set: updates }, { new: true, runValidators: true });
+    const user = await User.findByIdAndUpdate(req.user._id, { $set: updates }, { returnDocument: 'after', runValidators: true });
     res.status(200).json({ data: { name: user.name, email: user.email, company: user.company || '', preferences: user.preferences } });
   } catch (error) { next(error); }
 };
@@ -69,13 +69,13 @@ const createUser = async (req, res, next) => {
     const { name, email, password, role } = req.body;
     if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !emailPattern.test(email.trim()) || !password) throw httpError(400, 'Valid name, email, and password are required');
     if (!roles.includes(role)) throw httpError(400, 'Invalid role');
-    if (password.length < 6) throw httpError(400, 'Password must be at least 6 characters');
+    if (password.length < 8 || password.length > 128) throw httpError(400, 'Password must be between 8 and 128 characters');
     const existing = await User.findOne({ email: email.toLowerCase().trim() });
     if (existing) throw httpError(409, 'Email is already registered');
     const user = await User.create({
       name: name.trim(),
       email: email.toLowerCase().trim(),
-      password: await bcrypt.hash(password, 10),
+      password: await bcrypt.hash(password, 12),
       role,
       isActive: req.body.isActive !== undefined ? req.body.isActive === true : true
     });
@@ -101,7 +101,11 @@ const updateUser = async (req, res, next) => {
       updates.name = req.body.name.trim();
     }
     if (String(req.params.id) === String(req.user._id) && req.body.role !== undefined && req.body.role !== 'admin') throw httpError(400, 'You cannot change your own admin role');
-    const user = await User.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true }).select('-password');
+    const updateOps = { $set: updates };
+    if (updates.role !== undefined || updates.isActive === false) {
+      updateOps.$inc = { tokenVersion: 1 };
+    }
+    const user = await User.findByIdAndUpdate(req.params.id, updateOps, { returnDocument: 'after', runValidators: true }).select('-password');
     if (!user) throw httpError(404, 'User not found');
     res.status(200).json({ data: user });
   } catch (error) { next(error); }

@@ -241,7 +241,7 @@ const updateCompany = async (req, res, next) => {
     const company = await Company.findOneAndUpdate(
       { _id: req.params.id, isArchived: false },
       companyInput(req.body),
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!company) {
@@ -275,7 +275,7 @@ const archiveCompany = async (req, res, next) => {
     const company = await Company.findOneAndUpdate(
       { _id: req.params.id, isArchived: false },
       { isArchived: true },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!company) {

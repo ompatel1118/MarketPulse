@@ -54,6 +54,11 @@ const mapLead = (record) => {
     intentScore: Number(company?.intentScore) || 0,
     expectedValue: Number(record.estimatedValue) || 0,
     notes: record.description || '',
+    notesList: (record.notes || []).map((item, idx) => ({
+      id: `${recordId(record)}-note-${idx}`,
+      text: item.text,
+      createdAt: item.createdAt
+    })),
     lastActivity: record.updatedAt || record.createdAt,
     activityHistory: company?.recentActivity || [],
     statusHistory: (record.statusHistory || []).map((item) => ({
@@ -231,6 +236,12 @@ export default function SalesDataLayout() {
     setLeads((current) => current.map((item) => item.id === lead.id ? lead : item))
     return true
   }, [])
+  const addLeadNote = useCallback(async (id, text) => {
+    const { data } = await api.post(`/api/leads/${id}/notes`, { text })
+    const lead = mapLead(data.data)
+    setLeads((current) => current.map((item) => item.id === lead.id ? lead : item))
+    return lead
+  }, [])
   const removeLead = useCallback(async (id) => {
     await api.delete(`/api/leads/${id}`)
     setLeads((current) => current.filter((item) => item.id !== id))
@@ -266,6 +277,11 @@ export default function SalesDataLayout() {
     setCampaignAccounts((current) => current.map((item) => item.id === id ? { ...item, status } : item))
     return true
   }, [campaignAccounts])
+  const launchCampaign = useCallback(async (id) => {
+    const { data } = await api.post(`/api/campaigns/${id}/launch`)
+    refresh()
+    return data
+  }, [refresh])
   const removeCampaign = useCallback(async (id) => {
     await api.delete(`/api/campaigns/${id}`)
     setCampaigns((current) => current.filter((item) => item.id !== id))
@@ -275,9 +291,9 @@ export default function SalesDataLayout() {
   const context = useMemo(() => ({
     companies, contacts, leads, campaigns, campaignAccounts, users, isLoading, loadError, refresh,
     addCompany, updateCompany, removeCompany, addContact, updateContact, removeContact,
-    addLead, updateLead, updateLeadStatus, removeLead, addCampaign, updateCampaign,
-    updateCampaignStatus, updateCampaignAccountStatus, removeCampaign
-  }), [companies, contacts, leads, campaigns, campaignAccounts, users, isLoading, loadError, refresh, addCompany, updateCompany, removeCompany, addContact, updateContact, removeContact, addLead, updateLead, updateLeadStatus, removeLead, addCampaign, updateCampaign, updateCampaignStatus, updateCampaignAccountStatus, removeCampaign])
+    addLead, updateLead, updateLeadStatus, addLeadNote, removeLead, addCampaign, updateCampaign,
+    updateCampaignStatus, updateCampaignAccountStatus, launchCampaign, removeCampaign
+  }), [companies, contacts, leads, campaigns, campaignAccounts, users, isLoading, loadError, refresh, addCompany, updateCompany, removeCompany, addContact, updateContact, removeContact, addLead, updateLead, updateLeadStatus, addLeadNote, removeLead, addCampaign, updateCampaign, updateCampaignStatus, updateCampaignAccountStatus, launchCampaign, removeCampaign])
 
   if (isLoading) return <LoadingState label="Loading saved sales and campaign records" />
   if (loadError) return <div className="page-content"><ErrorState title="Records could not be loaded">{loadError}</ErrorState><Button variant="secondary" onClick={refresh}>Retry</Button></div>

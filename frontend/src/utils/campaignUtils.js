@@ -1,4 +1,4 @@
-import { campaignAccountStatuses, campaignStatuses, campaignTargetSizes } from '../data/campaignOptions'
+import { campaignAccountStatuses, campaignStatuses, campaignTargetSizes } from '../data/campaignOptions.js'
 
 export function getCampaignAccountCount(campaignId, campaignAccounts, companies = []) {
   const companyIds = new Set(companies.map((company) => company.id))

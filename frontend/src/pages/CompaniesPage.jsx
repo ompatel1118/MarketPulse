@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import ConfirmationDialog from '../components/ConfirmationDialog'
 import CompanyForm from '../components/companies/CompanyForm'
 import Icon from '../components/Icon'
@@ -9,6 +9,7 @@ import SearchBar from '../components/SearchBar'
 import Table from '../components/Table'
 import Toast from '../components/Toast'
 import { Badge, Button, PageHeader, Select } from '../components/UI'
+import useAuth from '../context/useAuth'
 import { companyIndustries, companyStatuses, highIntentThreshold } from '../data/companiesData'
 import { formatCompanyDate, getCompanySummary, getVisibleCompanies, paginateCompanies, statusTone } from '../utils/companyUtils'
 
@@ -30,8 +31,12 @@ function displayWebsite(website) {
 }
 
 export default function CompaniesPage() {
+  const { user } = useAuth()
+  const canEdit = ['admin', 'sales_manager'].includes(user?.role)
+  const canArchive = user?.role === 'admin'
+  const [searchParams] = useSearchParams()
   const { companies, addCompany, updateCompany, removeCompany } = useOutletContext()
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => searchParams.get('search') || '')
   const [status, setStatus] = useState('all')
   const [industry, setIndustry] = useState('all')
   const [sort, setSort] = useState('intent-desc')
@@ -113,8 +118,8 @@ export default function CompaniesPage() {
     { key: 'actions', label: 'Actions', render: (row) => (
       <div className="company-row-actions" role="group" aria-label={`Actions for ${row.name}`}>
         <Link className="button button-quiet button-small" to={`/companies/${row.id}`}>View</Link>
-        <Button variant="secondary" className="button-small" aria-label={`Edit ${row.name}`} onClick={() => openEdit(row)}>Edit</Button>
-        <Button variant="danger" className="button-small" aria-label={`Delete ${row.name}`} onClick={() => setCompanyToDelete(row)}>Delete</Button>
+        {canEdit && <Button variant="secondary" className="button-small" aria-label={`Edit ${row.name}`} onClick={() => openEdit(row)}>Edit</Button>}
+        {canArchive && <Button variant="danger" className="button-small" aria-label={`Archive ${row.name}`} onClick={() => setCompanyToDelete(row)}>Archive</Button>}
       </div>
     ) },
   ]
@@ -124,15 +129,14 @@ export default function CompaniesPage() {
       <PageHeader
         eyebrow="Sales · Accounts"
         title="Companies"
-        description="Manage and review company accounts, account details, and illustrative intent signals."
-        actions={<Button onClick={() => { setSelectedCompany(null); setFormMode('add') }}><span aria-hidden="true">+</span> Add company</Button>}
+        description="Manage and review company accounts, account details, and tracked intent signals."
+        actions={canEdit ? <Button onClick={() => { setSelectedCompany(null); setFormMode('add') }}><span aria-hidden="true">+</span> Add company</Button> : null}
       />
-      <p className="companies-demo-note" role="note"><span>Company records and intent scores are loaded from the connected workspace.</span></p>
 
       {toast && <div className="companies-toast"><Toast message={toast.message} tone={toast.tone} /></div>}
 
-      <section className="company-summary-grid" aria-label="Illustrative company summary">
-        <SummaryCard label="Total Companies" value={summary.total} description="All sample accounts" icon="building" tone="blue" />
+      <section className="company-summary-grid" aria-label="Company summary">
+        <SummaryCard label="Total Companies" value={summary.total} description="Active workspace accounts" icon="building" tone="blue" />
         <SummaryCard label="Active Companies" value={summary.active} description="Status: Active" icon="check" tone="green" />
         <SummaryCard label="Prospective Companies" value={summary.prospects} description="Status: Prospect" icon="target" tone="navy" />
         <SummaryCard label="High-Intent Companies" value={summary.highIntent} description={`Intent score ${highIntentThreshold}+`} icon="chart" tone="amber" />
@@ -140,7 +144,7 @@ export default function CompaniesPage() {
 
       <section className="company-list-panel" aria-labelledby="company-list-title">
         <header className="company-list-heading">
-          <div><h2 id="company-list-title">Company accounts</h2><p>Search, filter, and update this illustrative list.</p></div>
+          <div><h2 id="company-list-title">Company accounts</h2><p>Search, filter, and manage saved company records.</p></div>
           <Badge tone="neutral">{filteredCompanies.length} {filteredCompanies.length === 1 ? 'record' : 'records'}</Badge>
         </header>
 
@@ -171,11 +175,11 @@ export default function CompaniesPage() {
         </div>
 
         <div className="company-results-caption" aria-live="polite">
-          <span>Showing {pageData.start}–{pageData.end} of {filteredCompanies.length} illustrative companies</span>
+          <span>Showing {pageData.start}–{pageData.end} of {filteredCompanies.length} companies</span>
           <span>Sorted by {sort === 'intent-desc' ? 'highest intent score' : sort === 'intent-asc' ? 'lowest intent score' : sort === 'name-asc' ? 'company name A to Z' : sort === 'name-desc' ? 'company name Z to A' : 'most recent activity'}</span>
         </div>
         <div className="company-table-wrap">
-          <Table columns={columns} rows={pageData.rows} caption="Illustrative company accounts with status, intent score, and recent activity." emptyMessage="No companies match these search and filter settings. Reset filters or try another search." />
+          <Table columns={columns} rows={pageData.rows} caption="Company accounts with status, intent score, and recent activity." emptyMessage="No companies match these search and filter settings. Reset filters or try another search." />
         </div>
         <Pagination page={pageData.page} totalPages={pageData.pageCount} onChange={setPage} />
       </section>
@@ -190,9 +194,9 @@ export default function CompaniesPage() {
 
       <ConfirmationDialog
         open={Boolean(companyToDelete)}
-        title="Delete this demo company?"
-        message={companyToDelete ? `Remove ${companyToDelete.name} from this local illustrative list? This only updates the current browser session; no database record is affected.` : ''}
-        confirmLabel="Delete company"
+        title="Archive this company?"
+        message={companyToDelete ? `Archive ${companyToDelete.name}? Companies with linked contacts, leads, tasks, or campaign targets must have those records reassigned or removed first.` : ''}
+        confirmLabel="Archive company"
         destructive
         onConfirm={confirmDelete}
         onCancel={() => setCompanyToDelete(null)}

@@ -1,4 +1,4 @@
-import { highIntentThreshold } from '../data/companiesData'
+import { highIntentThreshold } from '../data/companiesData.js'
 
 export function getCompanySummary(companies) {
   return {

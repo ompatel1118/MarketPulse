@@ -54,7 +54,7 @@ const createActivity = async (req, res, next) => {
     try {
       updatedCompany = await Company.findByIdAndUpdate(companyId, [{
         $set: { intentScore: { $min: [{ $add: [{ $ifNull: ['$intentScore', 0] }, scores[eventType]] }, 100] } }
-      }], { new: true });
+      }], { returnDocument: 'after', updatePipeline: true });
     } catch (error) {
       await Activity.deleteOne({ _id: activity._id });
       throw error;

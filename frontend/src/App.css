@@ -748,3 +748,63 @@
 .notification-list{list-style:none;padding:0;margin:0;border:1px solid var(--border-subtle,#dbe2ea);border-radius:var(--radius-lg,12px);overflow:hidden;background:#fff}
 .notification-list li{display:flex;justify-content:space-between;gap:1rem;padding:1rem;border-bottom:1px solid var(--border-subtle,#e2e8f0)}.notification-list li:last-child{border-bottom:0}.notification-list li.is-unread{background:#eff6ff}.notification-list p{margin:0}.notification-list small{display:block;color:var(--text-muted,#64748b);margin-top:.35rem}
 @media(max-width:700px){.task-filters,.analytics-chart-grid{grid-template-columns:1fr}.notification-list li{align-items:flex-start;flex-direction:column}.task-detail-card dl{grid-template-columns:1fr}.analytics-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Polish, notifications badge, tasks filters, lead notes, analytics, reduced motion */
+.topbar-icon-link { position: relative; }
+.topbar-notification-badge {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--status-danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: var(--font-weight-bold);
+  line-height: 17px;
+  text-align: center;
+}
+.tasks-filter-bar { display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr)); align-items: end; gap: 12px; margin: 18px 0 14px; }
+.tasks-search { grid-column: span 2; }
+.task-due-cell { display: grid; gap: 3px; }
+.task-overdue-text { color: var(--status-danger); font-size: 11px; font-weight: var(--font-weight-semibold); }
+.task-related-links { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.task-related-detail-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.task-related-detail-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-muted); }
+.task-related-detail-list span { color: var(--text-muted); font-size: 12px; font-weight: var(--font-weight-semibold); }
+.task-form { display: grid; gap: 16px; }
+.task-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.analytics-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.analytics-activity-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.analytics-activity-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-muted); }
+.analytics-activity-list small { display: block; color: var(--text-muted); font-size: 11px; text-transform: capitalize; }
+.analytics-activity-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; font-size: 11px; color: var(--text-muted); }
+.notification-title-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.notification-title-row small { margin: 0; text-transform: capitalize; }
+.settings-admin-panel { margin-top: 22px; }
+.lead-notes-feed { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.lead-notes-feed li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-muted); font-size: 13px; }
+.lead-notes-feed time { color: var(--text-muted); font-size: 11px; flex-shrink: 0; }
+.lead-note-form { display: grid; gap: 8px; margin-top: 14px; }
+.lead-note-input-row { display: flex; gap: 10px; align-items: center; }
+.lead-note-input-row .input { flex: 1; }
+
+@media (max-width: 1150px) {
+  .tasks-filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tasks-search { grid-column: 1 / -1; }
+  .analytics-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .tasks-filter-bar, .task-form-grid, .analytics-kpi-grid { grid-template-columns: minmax(0, 1fr); }
+  .lead-note-input-row { flex-direction: column; align-items: stretch; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

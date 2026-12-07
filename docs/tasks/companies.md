@@ -41,4 +41,4 @@ Implement complete company management APIs with search, filters, sorting, pagina
 - Changes to intent-score calculation rules.
 
 ## Status
-Implemented. An earlier manual API check was blocked by Atlas DNS `ETIMEOUT`. On 2026-12-05, an authenticated Mongoose connection, admin ping, and `/api/health` reported `database: connected`. Individual company endpoint acceptance checks remain pending.
+Implemented and connected to the API-backed frontend. An authenticated company collection read returned HTTP 200 against Atlas on 2026-12-07. Full company write/persistence acceptance remains pending an isolated MongoDB test database; company archive is blocked when related contacts, leads, tasks, or campaign accounts exist.

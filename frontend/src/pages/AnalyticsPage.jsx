@@ -1,27 +1,148 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Badge, EmptyState, ErrorState, LoadingState, PageHeader, Select } from '../components/UI'
+import Icon from '../components/Icon'
+import { Badge, Button, EmptyState, ErrorState, LoadingState, PageHeader, Select } from '../components/UI'
 import api from '../services/api'
 
-const palette = ['#1d4ed8', '#0284c7', '#16a34a', '#d97706', '#7c3aed', '#64748b']
+const LazyLeadStatusChart = lazy(() => import('../components/dashboard/DashboardCharts').then((m) => ({ default: m.LeadStatusChart })))
+const LazyIntentChart = lazy(() => import('../components/dashboard/DashboardCharts').then((m) => ({ default: m.IntentDistributionChart })))
+const LazyCampaignChart = lazy(() => import('../components/dashboard/DashboardCharts').then((m) => ({ default: m.CampaignPerformanceChart })))
+const LazyTaskChart = lazy(() => import('../components/dashboard/DashboardCharts').then((m) => ({ default: m.TaskStatusChart })))
+const LazyActivityChart = lazy(() => import('../components/dashboard/DashboardCharts').then((m) => ({ default: m.ActivitySummaryChart })))
+
 export default function AnalyticsPage() {
   const [days, setDays] = useState('30')
   const [report, setReport] = useState(null)
+  const [dashboard, setDashboard] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [reload, setReload] = useState(0)
+
+  const loadAnalytics = useCallback(async (signal) => {
+    setError('')
+    try {
+      const [overviewRes, dashRes] = await Promise.all([
+        api.get('/api/analytics/overview', { params: { days }, signal }),
+        api.get('/api/analytics/dashboard', { signal }),
+      ])
+      setReport(overviewRes.data)
+      setDashboard(dashRes.data)
+    } catch (e) {
+      if (!['CanceledError', 'AbortError'].includes(e.name)) {
+        setError(e.response?.data?.message || 'Analytics could not be loaded.')
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [days])
+
   useEffect(() => {
     const controller = new AbortController()
-    api.get('/api/analytics/overview', { params: { days }, signal: controller.signal }).then(({ data }) => setReport(data)).catch((e) => {
-      if (e.name !== 'CanceledError') setError(e.response?.data?.message || 'Analytics could not be loaded.')
-    }).finally(() => setLoading(false))
+    const timer = Promise.resolve().then(() => loadAnalytics(controller.signal))
+    void timer
     return () => controller.abort()
-  }, [days])
+  }, [loadAnalytics, reload])
+
   const metrics = report?.metrics
   const charts = report?.charts
-  return <section className="module-page"><PageHeader eyebrow="Insights" title="Analytics" description="Current saved records and tracked activity from your workspace." actions={<Select label="Time range" value={days} onChange={(e) => { setLoading(true); setError(''); setDays(e.target.value) }}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></Select>} />
-    {error && <ErrorState title="Report unavailable">{error}</ErrorState>}{loading ? <LoadingState label="Loading analytics" /> : metrics && <>
-      <div className="task-kpis analytics-kpis">{[['Companies', metrics.totalCompanies], ['Contacts', metrics.totalContacts], ['Leads', metrics.totalLeads], ['High intent companies', metrics.highIntentCompanies], ['Task completion', `${metrics.taskCompletionRate}%`], ['Overdue tasks', metrics.overdueTasks]].map(([label, value]) => <article key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
-      <div className="analytics-chart-grid"><article className="task-detail-card"><h2>Lead status</h2>{charts.leadsByStatus.length ? <ResponsiveContainer width="100%" height={260}><BarChart data={charts.leadsByStatus}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="_id" /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="count" fill="#1d4ed8" radius={[4,4,0,0]} /></BarChart></ResponsiveContainer> : <EmptyState title="No lead records">Lead status chart appears when saved leads exist.</EmptyState>}</article><article className="task-detail-card"><h2>Company intent distribution</h2>{charts.intentDistribution.length ? <ResponsiveContainer width="100%" height={260}><PieChart><Pie data={charts.intentDistribution} dataKey="count" nameKey="_id" outerRadius={85} label>{charts.intentDistribution.map((item, index) => <Cell key={item._id} fill={palette[index % palette.length]} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer> : <EmptyState title="No company records">Intent distribution appears when saved companies exist.</EmptyState>}</article><article className="task-detail-card"><h2>Campaign status</h2>{charts.campaignsByStatus.length ? <ul>{charts.campaignsByStatus.map((item) => <li key={item._id}>{item._id} <Badge>{item.count}</Badge></li>)}</ul> : <EmptyState title="No campaign records">No saved campaigns are available for this report.</EmptyState>}</article><article className="task-detail-card"><h2>Recent tracked activity</h2>{report.recentActivity.length ? <ul>{report.recentActivity.map((activity) => <li key={activity.id}><Link to={`/companies/${activity.companyId}`}>{activity.company}</Link> · {activity.eventType} · +{activity.scoreAwarded} · {new Date(activity.occurredAt).toLocaleDateString()}</li>)}</ul> : <EmptyState title="No tracked activity">No backend activity events were recorded in this time range.</EmptyState>}</article></div><p className="field-hint">Report generated {new Date(report.generatedAt).toLocaleString()}. Metrics reflect records currently stored in MarketPulse.</p>
-    </>}{!loading && !error && !metrics && <EmptyState title="No analytics response">No data was returned by the analytics API.</EmptyState>}</section>
+
+  const kpiCards = metrics ? [
+    { label: 'Companies', value: metrics.totalCompanies, tone: 'blue', icon: 'building' },
+    { label: 'Contacts', value: metrics.totalContacts, tone: 'navy', icon: 'users' },
+    { label: 'Leads', value: metrics.totalLeads, tone: 'blue', icon: 'target' },
+    { label: 'High-Intent Accounts', value: metrics.highIntentCompanies, tone: 'green', icon: 'chart' },
+    { label: 'Conversion Rate', value: `${dashboard?.conversionRate ?? 0}%`, tone: 'green', icon: 'check' },
+    { label: 'Pipeline Value', value: `$${Number(dashboard?.revenuePipeline || 0).toLocaleString()}`, tone: 'navy', icon: 'chart' },
+    { label: 'Task Completion', value: `${metrics.taskCompletionRate}%`, tone: 'green', icon: 'check' },
+    { label: 'Overdue Tasks', value: metrics.overdueTasks, tone: metrics.overdueTasks ? 'amber' : 'neutral', icon: 'bell' },
+  ] : []
+
+  return (
+    <section className="module-page">
+      <PageHeader
+        eyebrow="Insights · Performance"
+        title="Analytics"
+        description="Real-time reports built from saved accounts, leads, campaigns, tasks, and tracked website activity."
+        actions={
+          <div className="company-row-actions">
+            <Select
+              label="Time range"
+              value={days}
+              onChange={(e) => { setLoading(true); setError(''); setDays(e.target.value) }}
+            >
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </Select>
+            <Button variant="secondary" onClick={() => { setLoading(true); setReload((x) => x + 1) }}>Refresh</Button>
+          </div>
+        }
+      />
+
+      {error && (
+        <ErrorState title="Report unavailable">
+          {error}
+          <Button variant="secondary" onClick={() => { setLoading(true); setReload((x) => x + 1) }}>Retry</Button>
+        </ErrorState>
+      )}
+
+      {loading ? (
+        <LoadingState label="Loading analytics" />
+      ) : metrics ? (
+        <>
+          <div className="analytics-kpi-grid">
+            {kpiCards.map((card) => (
+              <article className="company-summary-card" key={card.label}>
+                <div className="company-summary-heading">
+                  <span>{card.label}</span>
+                  <span className={`company-summary-icon company-icon-${card.tone}`} aria-hidden="true"><Icon name={card.icon} size={17} /></span>
+                </div>
+                <strong>{card.value}</strong>
+              </article>
+            ))}
+          </div>
+
+          <Suspense fallback={<LoadingState label="Loading charts" />}>
+            <div className="analytics-chart-grid">
+              <LazyLeadStatusChart data={charts?.leadsByStatus || []} />
+              <LazyIntentChart data={charts?.intentDistribution || []} />
+              <LazyCampaignChart data={charts?.campaignPerformance || []} />
+              <LazyTaskChart tasksByStatus={charts?.tasksByStatus || []} tasksByPriority={charts?.tasksByPriority || []} />
+              <LazyActivityChart data={charts?.activityByType || []} />
+              <article className="dashboard-panel">
+                <header className="dashboard-panel-header">
+                  <div><h2>Recent tracked activity</h2><p>Last {report.rangeDays} days</p></div>
+                  <Link className="dashboard-text-link" to="/companies">Companies →</Link>
+                </header>
+                {report.recentActivity?.length ? (
+                  <ul className="analytics-activity-list">
+                    {report.recentActivity.map((activity) => (
+                      <li key={activity.id}>
+                        <div>
+                          <Link className="companies-name-link" to={`/companies/${activity.companyId}`}>{activity.company}</Link>
+                          <small>{activity.eventType.replaceAll('_', ' ')}</small>
+                        </div>
+                        <div className="analytics-activity-meta">
+                          <Badge tone="blue">+{activity.scoreAwarded}</Badge>
+                          <time>{new Date(activity.occurredAt).toLocaleDateString()}</time>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <EmptyState title="No tracked activity">No website events were recorded in the selected window.</EmptyState>
+                )}
+              </article>
+            </div>
+          </Suspense>
+
+          <p className="field-hint">
+            Report generated {new Date(report.generatedAt).toLocaleString()}. Every figure reflects persisted database records.
+          </p>
+        </>
+      ) : (
+        !error && <EmptyState title="No analytics response">No data was returned by the analytics API.</EmptyState>
+      )}
+    </section>
+  )
 }

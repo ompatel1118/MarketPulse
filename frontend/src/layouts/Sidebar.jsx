@@ -33,7 +33,7 @@ export default function Sidebar({ mobileOpen, onNavigate, onClose }) {
                 <NavLink
                   key={item.path}
                   to={item.path}
-                  end={!['/companies', '/contacts', '/leads', '/campaigns'].includes(item.path)}
+                  end={!['/companies', '/contacts', '/leads', '/campaigns', '/tasks'].includes(item.path)}
                   title={item.label}
                   aria-label={item.label}
                   onClick={onNavigate}

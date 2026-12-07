@@ -3,9 +3,11 @@ const CampaignAccount = require('../models/CampaignAccount');
 const Company = require('../models/Company');
 const Contact = require('../models/Contact');
 const Lead = require('../models/Lead');
+const User = require('../models/User');
 const httpError = require('../utils/httpError');
 const validateObjectId = require('../utils/validateObjectId');
 const getPagination = require('../utils/pagination');
+const { createNotification } = require('../services/notificationService');
 
 const sizes = ['Small', 'Medium', 'Large'];
 const statuses = ['Draft', 'Active', 'Completed'];
@@ -153,7 +155,7 @@ const updateCampaignAccount = async (req, res, next) => {
     const account = await CampaignAccount.findOneAndUpdate(
       { _id: req.params.accountId, campaignId: req.params.id },
       { status: req.body.status },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     ).populate('companyId', 'name industry location intentScore size');
     if (!account) throw httpError(404, 'Campaign account not found');
     res.status(200).json({ data: account });
@@ -163,7 +165,7 @@ const updateCampaignAccount = async (req, res, next) => {
 const archiveCampaign = async (req, res, next) => {
   try {
     validateObjectId(req.params.id, 'campaign id');
-    const campaign = await Campaign.findOneAndUpdate({ _id: req.params.id, isArchived: false }, { isArchived: true }, { new: true });
+    const campaign = await Campaign.findOneAndUpdate({ _id: req.params.id, isArchived: false }, { isArchived: true }, { returnDocument: 'after' });
     if (!campaign) throw httpError(404, 'Campaign not found');
     res.status(200).json({ message: 'Campaign archived successfully', data: campaign });
   } catch (error) { next(error); }
@@ -200,6 +202,20 @@ const launchCampaign = async (req, res, next) => {
     campaign.status = 'Active';
     if (statusChanged) campaign.history.push({ action: 'Status changed to Active', changedBy: req.user._id });
     await campaign.save();
+    if (companies.length > 0) {
+      const recipients = new Set([String(campaign.createdBy), String(req.user._id)]);
+      const managers = await User.find({ role: { $in: ['admin', 'marketing_manager', 'sales_manager'] }, isActive: true }).select('_id');
+      managers.forEach((manager) => recipients.add(String(manager._id)));
+      for (const userId of recipients) {
+        await createNotification({
+          userId,
+          type: 'campaign_target_reached',
+          message: `Campaign "${campaign.name}" matched ${companies.length} target account${companies.length === 1 ? '' : 's'}`,
+          link: `/campaigns/${campaign._id}`,
+          dedupeKey: `campaign-launch:${campaign._id}:${new Date().toISOString().slice(0, 13)}`
+        });
+      }
+    }
     res.status(200).json({ created: result.upsertedCount || 0, totalMatched: companies.length, message: 'Target accounts associated. No messages or external campaign were sent.' });
   } catch (error) { next(error); }
 };

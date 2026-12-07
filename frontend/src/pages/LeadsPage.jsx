@@ -9,6 +9,7 @@ import SearchBar from '../components/SearchBar'
 import Table from '../components/Table'
 import Toast from '../components/Toast'
 import { Badge, Button, PageHeader, Select } from '../components/UI'
+import useAuth from '../context/useAuth'
 import { leadSources, leadStatuses } from '../data/leadOptions'
 import { getIntentCategory, getLeadName, getLeadSummary, getVisibleLeads, intentTone, leadStatusTone, formatLeadDate, formatLeadValue, paginateLeads } from '../utils/leadUtils'
 
@@ -21,7 +22,7 @@ function SummaryCard({ label, value, description, icon, tone }) {
 function IntentDisplay({ score }) {
   const category = getIntentCategory(score)
   return (
-    <div className="lead-intent-display" aria-label={`Illustrative intent score ${score} out of 100, ${category}`}>
+    <div className="lead-intent-display" aria-label={`Intent score ${score} out of 100, ${category}`}>
       <div><strong>{score}</strong><span>/100</span><Badge tone={intentTone(category)}>{category}</Badge></div>
       <span className="lead-score-track" aria-hidden="true"><i style={{ width: `${score}%` }} /></span>
     </div>
@@ -33,7 +34,11 @@ function companyForLead(lead, companies) {
 }
 
 export default function LeadsPage() {
-  const { leads, companies, contacts, addLead, updateLead, updateLeadStatus, removeLead } = useOutletContext()
+  const { user } = useAuth()
+  const canEdit = ['admin', 'sales_manager', 'sales_rep'].includes(user?.role)
+  const canDelete = ['admin', 'sales_manager'].includes(user?.role)
+  const isSalesRep = user?.role === 'sales_rep'
+  const { leads, companies, contacts, users, addLead, updateLead, updateLeadStatus, removeLead } = useOutletContext()
   const [search, setSearch] = useState('')
   const [companyId, setCompanyId] = useState('all')
   const [status, setStatus] = useState('all')
@@ -126,33 +131,34 @@ export default function LeadsPage() {
     { key: 'status', label: 'Status', render: (lead) => (
       <div className="lead-status-control">
         <Badge tone={leadStatusTone(lead.status)}>{lead.status}</Badge>
-        <Select className="lead-status-select-field" aria-label={`Update status for ${lead.name}`} value={lead.status} onChange={(event) => saveStatus(lead, event.target.value)}>
-          {leadStatuses.map((item) => <option key={item} value={item}>{item}</option>)}
-        </Select>
+        {canEdit && (
+          <Select className="lead-status-select-field" aria-label={`Update status for ${lead.name}`} value={lead.status} onChange={(event) => saveStatus(lead, event.target.value)}>
+            {leadStatuses.map((item) => <option key={item} value={item}>{item}</option>)}
+          </Select>
+        )}
       </div>
     ) },
     { key: 'intentScore', label: 'Intent', render: (lead) => <IntentDisplay score={lead.intentScore} /> },
     { key: 'assignedRep', label: 'Sales representative' },
     { key: 'expectedValue', label: 'Expected value', className: 'numeric-cell', render: (lead) => <strong className="lead-value">{formatLeadValue(lead.expectedValue)}</strong> },
-    { key: 'lastActivity', label: 'Last activity', render: (lead) => <span title="Illustrative activity">{formatLeadDate(lead.lastActivity)}</span> },
+    { key: 'lastActivity', label: 'Last updated', render: (lead) => <span>{formatLeadDate(lead.lastActivity)}</span> },
     { key: 'actions', label: 'Actions', render: (lead) => (
       <div className="company-row-actions" role="group" aria-label={`Actions for ${lead.name}`}>
         <Link className="button button-quiet button-small" to={`/leads/${lead.id}`}>View</Link>
-        <Button variant="secondary" className="button-small" aria-label={`Edit ${lead.name}`} onClick={() => { setSelectedLead(lead); setFormMode('edit') }}>Edit</Button>
-        <Button variant="danger" className="button-small" aria-label={`Delete ${lead.name}`} onClick={() => setLeadToDelete(lead)}>Delete</Button>
+        {canEdit && <Button variant="secondary" className="button-small" aria-label={`Edit ${lead.name}`} onClick={() => { setSelectedLead(lead); setFormMode('edit') }}>Edit</Button>}
+        {canDelete && <Button variant="danger" className="button-small" aria-label={`Delete ${lead.name}`} onClick={() => setLeadToDelete(lead)}>Delete</Button>}
       </div>
     ) },
   ]
 
   return (
     <div className="leads-page">
-      <PageHeader eyebrow="Sales · Pipeline" title="Leads" description="Qualify opportunities, manage pipeline progress, and coordinate sales follow-up." actions={<Button onClick={() => { setSelectedLead(null); setFormMode('add') }}><span aria-hidden="true">+</span> Add lead</Button>} />
-      <p className="companies-demo-note" role="note"><span>Leads and company intent scores are loaded from saved workspace records. Intent scores are calculated by the backend from ingested activity.</span></p>
+      <PageHeader eyebrow="Sales · Pipeline" title="Leads" description="Qualify opportunities, manage pipeline progress, and coordinate sales follow-up." actions={canEdit ? <Button onClick={() => { setSelectedLead(null); setFormMode('add') }}><span aria-hidden="true">+</span> Add lead</Button> : null} />
 
       {toast && <div className="companies-toast"><Toast message={toast.message} tone={toast.tone} /></div>}
 
-      <section className="lead-summary-grid" aria-label="Illustrative lead summary">
-        <SummaryCard label="Total Leads" value={summary.total} description="All sample opportunities" icon="target" tone="blue" />
+      <section className="lead-summary-grid" aria-label="Lead summary">
+        <SummaryCard label="Total Leads" value={summary.total} description="All saved opportunities" icon="target" tone="blue" />
         <SummaryCard label="New Leads" value={summary.newLeads} description="Status: New" icon="target" tone="navy" />
         <SummaryCard label="Qualified Leads" value={summary.qualified} description="Status: Qualified" icon="check" tone="green" />
         <SummaryCard label="High-Intent Leads" value={summary.highIntent} description="Score category: High" icon="chart" tone="amber" />
@@ -160,7 +166,7 @@ export default function LeadsPage() {
       </section>
 
       <section className="company-list-panel" aria-labelledby="lead-list-title">
-        <header className="company-list-heading"><div><h2 id="lead-list-title">Lead pipeline</h2><p>Filter opportunities and update the local illustrative workflow.</p></div><Badge tone="neutral">{visibleLeads.length} {visibleLeads.length === 1 ? 'record' : 'records'}</Badge></header>
+        <header className="company-list-heading"><div><h2 id="lead-list-title">Lead pipeline</h2><p>Filter opportunities and manage pipeline status.</p></div><Badge tone="neutral">{visibleLeads.length} {visibleLeads.length === 1 ? 'record' : 'records'}</Badge></header>
         <div className="leads-filter-bar">
           <SearchBar className="leads-search" label="Search leads" placeholder="Lead, company, contact, or email" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
           <Select label="Company" aria-label="Filter leads by company" value={companyId} onChange={(event) => { setCompanyId(event.target.value); setPage(1) }}><option value="all">All companies</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}</Select>
@@ -172,15 +178,15 @@ export default function LeadsPage() {
           <Button variant="secondary" className="company-reset-button" onClick={resetFilters} disabled={!filtersActive}>Reset</Button>
         </div>
 
-        <div className="company-results-caption" aria-live="polite"><span>Showing {pageData.start}–{pageData.end} of {visibleLeads.length} illustrative leads</span><span>Sorted by {sort === 'name-asc' ? 'lead name A to Z' : sort === 'name-desc' ? 'lead name Z to A' : sort === 'intent-desc' ? 'intent score' : sort === 'value-desc' ? 'expected value' : 'most recent activity'}</span></div>
-        <div className="lead-table-wrap"><Table columns={columns} rows={pageData.rows} caption="Illustrative leads with companies, contacts, source, status, intent score, sales representative, value, and activity." emptyMessage="No leads match these search and filter settings. Reset filters or try another search." /></div>
+        <div className="company-results-caption" aria-live="polite"><span>Showing {pageData.start}–{pageData.end} of {visibleLeads.length} leads</span><span>Sorted by {sort === 'name-asc' ? 'lead name A to Z' : sort === 'name-desc' ? 'lead name Z to A' : sort === 'intent-desc' ? 'intent score' : sort === 'value-desc' ? 'expected value' : 'most recent activity'}</span></div>
+        <div className="lead-table-wrap"><Table columns={columns} rows={pageData.rows} caption="Leads with companies, contacts, source, status, intent score, sales representative, value, and activity." emptyMessage="No leads match these search and filter settings. Reset filters or try another search." /></div>
         <Pagination page={pageData.page} totalPages={pageData.pageCount} onChange={setPage} />
       </section>
 
       <Modal open={Boolean(formMode)} title={formMode === 'edit' ? 'Edit lead' : 'Add lead'} onClose={() => { setFormMode(null); setSelectedLead(null) }}>
-        {formMode && <LeadForm key={`${formMode}-${selectedLead?.id || 'new'}`} lead={formMode === 'edit' ? selectedLead : null} companies={companies} contacts={contacts} onSave={saveLead} onCancel={() => { setFormMode(null); setSelectedLead(null) }} />}
+        {formMode && <LeadForm key={`${formMode}-${selectedLead?.id || 'new'}`} lead={formMode === 'edit' ? selectedLead : null} companies={companies} contacts={contacts} users={users} isSalesRep={isSalesRep} onSave={saveLead} onCancel={() => { setFormMode(null); setSelectedLead(null) }} />}
       </Modal>
-      <ConfirmationDialog open={Boolean(leadToDelete)} title="Delete lead?" message={leadToDelete ? `This removes ${getLeadName(leadToDelete)} from the local illustrative list in this browser session. It does not delete a database record.` : ''} confirmLabel="Delete lead" destructive onConfirm={confirmDelete} onCancel={() => setLeadToDelete(null)} />
+      <ConfirmationDialog open={Boolean(leadToDelete)} title="Delete lead?" message={leadToDelete ? `Delete ${getLeadName(leadToDelete)}? Leads with linked tasks must have those tasks reassigned first.` : ''} confirmLabel="Delete lead" destructive onConfirm={confirmDelete} onCancel={() => setLeadToDelete(null)} />
     </div>
   )
 }

@@ -33,7 +33,7 @@ const validateTaskFields = (body, partial = false) => {
   }
 };
 
-const validateRelations = async (values) => {
+const validateRelations = async (values, user) => {
   const present = (field) => values[field] !== undefined && values[field] !== null && values[field] !== '';
   for (const field of ['assignedTo', 'companyId', 'contactId', 'leadId', 'campaignId']) {
     if (present(field)) validateObjectId(values[field], field);
@@ -50,6 +50,10 @@ const validateRelations = async (values) => {
   if (present('contactId') && !contact) throw httpError(404, 'Contact not found');
   if (present('leadId') && !lead) throw httpError(404, 'Lead not found');
   if (present('campaignId') && !campaign) throw httpError(404, 'Campaign not found');
+  if (user?.role === 'sales_rep') {
+    if (company && String(company.assignedTo || '') !== String(user._id)) throw httpError(403, 'Sales reps can only link tasks to their assigned companies');
+    if (lead && String(lead.assignedTo || '') !== String(user._id)) throw httpError(403, 'Sales reps can only link tasks to their assigned leads');
+  }
   const companyId = present('companyId') ? String(values.companyId) : null;
   if (contact && companyId && String(contact.companyId) !== companyId) throw httpError(400, 'Contact must belong to the selected company');
   if (lead && companyId && String(lead.companyId) !== companyId) throw httpError(400, 'Lead must belong to the selected company');
@@ -79,7 +83,7 @@ const createTask = async (req, res, next) => {
     if (!assignedTo) throw httpError(400, 'assignedTo is required');
     if (req.user.role === 'sales_rep' && req.body.assignedTo && String(req.body.assignedTo) !== String(req.user._id)) throw httpError(403, 'Sales reps can create tasks only for themselves');
     const values = { ...req.body, assignedTo };
-    await validateRelations(values);
+    await validateRelations(values, req.user);
     const task = new Task({ ...values, createdBy: req.user._id });
     addHistory(task, req.user._id, 'Task created');
     await task.save();
@@ -93,12 +97,18 @@ const createTask = async (req, res, next) => {
 const getTasks = async (req, res, next) => {
   try {
     const { page, limit, skip } = getPagination(req.query);
-    const filter = {};
-    if (req.user.role === 'sales_rep') filter.assignedTo = req.user._id;
+    const scopeFilter = req.user.role === 'sales_rep' ? { assignedTo: req.user._id } : {};
+    const filter = { ...scopeFilter };
     if (req.query.assignedTo) {
       validateObjectId(req.query.assignedTo, 'assignedTo');
       if (req.user.role === 'sales_rep' && String(req.query.assignedTo) !== String(req.user._id)) throw httpError(403, 'Forbidden');
       filter.assignedTo = req.query.assignedTo;
+    }
+    for (const relField of ['companyId', 'leadId', 'campaignId', 'contactId']) {
+      if (req.query[relField]) {
+        validateObjectId(req.query[relField], relField);
+        filter[relField] = req.query[relField];
+      }
     }
     if (req.query.status) {
       if (!statuses.includes(req.query.status)) throw httpError(400, 'Invalid task status');
@@ -110,16 +120,30 @@ const getTasks = async (req, res, next) => {
     }
     if (req.query.overdue === 'true') filter.status = { $ne: 'Completed' }, filter.dueDate = { $lt: new Date() };
     if (req.query.search) {
-      const search = new RegExp(escapeRegex(req.query.search.trim()), 'i');
+      const search = new RegExp(escapeRegex(req.query.search.trim().slice(0, 100)), 'i');
       filter.$or = [{ title: search }, { description: search }];
     }
     const sortBy = ['dueDate', 'priority', 'createdAt', 'updatedAt', 'title'].includes(req.query.sortBy) ? req.query.sortBy : 'dueDate';
-    const sortOrder = req.query.order === 'asc' ? 1 : -1;
-    const [data, total] = await Promise.all([
+    const sortOrder = req.query.order === 'desc' ? -1 : 1;
+    const now = new Date();
+    const [data, total, totalScoped, pendingCount, progressCount, completedCount, overdueCount] = await Promise.all([
       taskPopulate(Task.find(filter).sort({ [sortBy]: sortOrder, _id: 1 }).skip(skip).limit(limit)),
-      Task.countDocuments(filter)
+      Task.countDocuments(filter),
+      Task.countDocuments(scopeFilter),
+      Task.countDocuments({ ...scopeFilter, status: 'Pending' }),
+      Task.countDocuments({ ...scopeFilter, status: 'In Progress' }),
+      Task.countDocuments({ ...scopeFilter, status: 'Completed' }),
+      Task.countDocuments({ ...scopeFilter, status: { $ne: 'Completed' }, dueDate: { $lt: now } })
     ]);
-    res.status(200).json({ data, page, limit, total, totalPages: Math.ceil(total / limit), now: new Date().toISOString() });
+    res.status(200).json({
+      data,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      summary: { total: totalScoped, pending: pendingCount, inProgress: progressCount, completed: completedCount, open: pendingCount + progressCount, overdue: overdueCount },
+      now: now.toISOString()
+    });
   } catch (error) { next(error); }
 };
 
@@ -143,18 +167,30 @@ const updateTask = async (req, res, next) => {
     if (!isManager(req.user) && ['assignedTo', 'companyId', 'contactId', 'leadId', 'campaignId'].some((field) => req.body[field] !== undefined)) throw httpError(403, 'Only managers can change task assignment and relationships');
 
     const values = { ...task.toObject(), ...req.body };
-    await validateRelations(values);
+    await validateRelations(values, req.user);
     const previousAssignee = String(task.assignedTo);
+    const previousStatus = task.status;
     const changed = [];
     for (const field of allowedFields) {
-      if (req.body[field] !== undefined && String(task[field] ?? '') !== String(req.body[field] ?? '')) {
-        task[field] = req.body[field] === '' ? undefined : req.body[field];
+      if (req.body[field] === undefined) continue;
+      if (field === 'dueDate') {
+        const nextDue = new Date(req.body.dueDate);
+        const prevTime = task.dueDate ? new Date(task.dueDate).getTime() : NaN;
+        if (nextDue.getTime() !== prevTime) {
+          task.dueDate = nextDue;
+          changed.push('dueDate');
+        }
+        continue;
+      }
+      const nextVal = req.body[field] === '' ? undefined : req.body[field];
+      if (String(task[field] ?? '') !== String(nextVal ?? '')) {
+        task[field] = nextVal;
         changed.push(field);
       }
     }
     if (!changed.length) return res.status(200).json({ data: await taskPopulate(Task.findById(task._id)) });
-    if (req.body.status === 'Completed' && task.status !== 'Completed') task.completedAt = new Date();
-    else if (req.body.status && req.body.status !== 'Completed') task.completedAt = undefined;
+    if (task.status === 'Completed' && previousStatus !== 'Completed') task.completedAt = new Date();
+    else if (task.status !== 'Completed') task.completedAt = undefined;
     addHistory(task, req.user._id, 'Task updated', changed.join(', '));
     await task.save();
     if (String(task.assignedTo) !== previousAssignee) {

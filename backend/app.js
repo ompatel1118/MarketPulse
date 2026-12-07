@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
 const errorHandler = require('./middleware/errorHandler');
+const databaseAvailability = require('./middleware/databaseAvailability');
 const authRoutes = require('./routes/authRoutes');
 const companyRoutes = require('./routes/companyRoutes');
 const contactRoutes = require('./routes/contactRoutes');
@@ -32,6 +33,17 @@ app.use((req, res, next) => {
   next();
 });
 
+app.get('/api/health', (req, res) => {
+  const databaseStates = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+  const database = databaseStates[mongoose.connection.readyState] || 'unknown';
+  res.status(database === 'connected' ? 200 : 503).json({
+    status: database === 'connected' ? 'ok' : 'degraded',
+    message: 'MarketPulse API running',
+    database
+  });
+});
+
+app.use('/api', databaseAvailability);
 app.use('/api/auth', authRoutes);
 app.use('/api/companies', companyRoutes);
 app.use('/api/contacts', contactRoutes);
@@ -42,16 +54,6 @@ app.use('/api/tasks', taskRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/analytics', analyticsRoutes);
-
-app.get('/api/health', (req, res) => {
-  const databaseStates = ['disconnected', 'connected', 'connecting', 'disconnecting'];
-  const database = databaseStates[mongoose.connection.readyState] || 'unknown';
-  res.status(database === 'connected' ? 200 : 503).json({
-    status: database === 'connected' ? 'ok' : 'degraded',
-    message: 'MarketPulse API running',
-    database
-  });
-});
 
 app.use((req, res, next) => {
   const error = new Error(`Not Found - ${req.originalUrl}`);

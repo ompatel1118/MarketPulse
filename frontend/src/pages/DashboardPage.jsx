@@ -1,11 +1,101 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Badge, EmptyState, ErrorState, LoadingState, PageHeader, Select } from '../components/UI'
+import { Suspense, lazy, useEffect, useState } from 'react'
+import { EmptyState, ErrorState, LoadingState, PageHeader, Select } from '../components/UI'
+import MetricCard from '../components/dashboard/MetricCard'
+import HighIntentCompanies from '../components/dashboard/HighIntentCompanies'
+import RecentActivity from '../components/dashboard/RecentActivity'
 import api from '../services/api'
 
+const LazyLeadStatusChart = lazy(() => import('../components/dashboard/DashboardCharts').then((m) => ({ default: m.LeadStatusChart })))
+const LazyIntentChart = lazy(() => import('../components/dashboard/DashboardCharts').then((m) => ({ default: m.IntentDistributionChart })))
+const LazyIndustryChart = lazy(() => import('../components/dashboard/DashboardCharts').then((m) => ({ default: m.IndustryBreakdownChart })))
+const LazyCampaignChart = lazy(() => import('../components/dashboard/DashboardCharts').then((m) => ({ default: m.CampaignPerformanceChart })))
+
 export default function DashboardPage() {
-  const [days, setDays] = useState('30'); const [report, setReport] = useState(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(true)
-  useEffect(() => { const controller = new AbortController(); api.get('/api/analytics/overview', { params: { days }, signal: controller.signal }).then(({ data }) => setReport(data)).catch((e) => { if (e.name !== 'CanceledError') setError(e.response?.data?.message || 'Dashboard could not be loaded.') }).finally(() => setLoading(false)); return () => controller.abort() }, [days])
-  const metrics = report?.metrics
-  return <section className="dashboard-page"><PageHeader eyebrow="Overview" title="Sales intelligence" description="A current view of saved accounts, pipeline, and follow-up." actions={<Select label="Activity window" value={days} onChange={(e) => setDays(e.target.value)}><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></Select>} />{error && <ErrorState title="Dashboard unavailable">{error}</ErrorState>}{loading ? <LoadingState label="Loading saved workspace metrics" /> : metrics ? <><div className="task-kpis analytics-kpis">{[['Companies', metrics.totalCompanies], ['Contacts', metrics.totalContacts], ['Leads', metrics.totalLeads], ['High intent', metrics.highIntentCompanies], ['Tasks complete', `${metrics.taskCompletionRate}%`], ['Overdue tasks', metrics.overdueTasks], ['Unread notices', metrics.unreadNotifications]].map(([label, value]) => <article key={label}><span>{label}</span><strong>{value}</strong></article>)}</div><div className="dashboard-bottom-grid"><article className="task-detail-card"><h2>Lead pipeline</h2>{report.charts.leadsByStatus.length ? <ul>{report.charts.leadsByStatus.map((item) => <li key={item._id}>{item._id} <Badge>{item.count}</Badge></li>)}</ul> : <EmptyState title="No saved leads">Create leads to see your pipeline breakdown.</EmptyState>}<Link to="/leads">Open leads</Link></article><article className="task-detail-card"><h2>Recent tracked activity</h2>{report.recentActivity.length ? <ul>{report.recentActivity.map((item) => <li key={item.id}><span>{item.company} · {item.eventType}</span><small>+{item.scoreAwarded} intent · {new Date(item.occurredAt).toLocaleString()}</small></li>)}</ul> : <EmptyState title="No tracked activity">Website activity appears after a trusted event is ingested.</EmptyState>}</article></div><p className="field-hint">Metrics use persisted application records. Updated {new Date(report.generatedAt).toLocaleString()}.</p></> : !error && <EmptyState title="No dashboard data">The analytics service returned no report.</EmptyState>}</section>
+  const [days, setDays] = useState('30')
+  const [overview, setOverview] = useState(null)
+  const [dashboard, setDashboard] = useState(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.all([
+      api.get('/api/analytics/overview', { params: { days }, signal: controller.signal }),
+      api.get('/api/analytics/dashboard', { signal: controller.signal }),
+    ])
+      .then(([overviewRes, dashRes]) => {
+        setOverview(overviewRes.data)
+        setDashboard(dashRes.data)
+      })
+      .catch((e) => {
+        if (!['CanceledError', 'AbortError'].includes(e.name)) {
+          setError(e.response?.data?.message || 'Dashboard could not be loaded.')
+        }
+      })
+      .finally(() => setLoading(false))
+    return () => controller.abort()
+  }, [days])
+
+  const metrics = overview?.metrics
+  const cards = metrics ? [
+    { label: 'Companies', value: metrics.totalCompanies, detail: `${metrics.highIntentCompanies} high-intent`, icon: 'building', tone: 'blue', path: '/companies' },
+    { label: 'Contacts', value: metrics.totalContacts, detail: 'Linked account people', icon: 'users', tone: 'navy', path: '/contacts' },
+    { label: 'Leads', value: metrics.totalLeads, detail: `${dashboard?.conversionRate ?? 0}% conversion rate`, icon: 'target', tone: 'green', path: '/leads' },
+    { label: 'Pipeline value', value: `$${Number(dashboard?.revenuePipeline || 0).toLocaleString()}`, detail: `${dashboard?.convertedLeads ?? 0} converted`, icon: 'chart', tone: 'blue', path: '/leads' },
+    { label: 'Task completion', value: `${metrics.taskCompletionRate}%`, detail: `${metrics.overdueTasks} overdue`, icon: 'check', tone: metrics.overdueTasks ? 'amber' : 'green', path: '/tasks' },
+    { label: 'Active campaigns', value: dashboard?.activeCampaigns ?? 0, detail: `${metrics.unreadNotifications} unread notices`, icon: 'campaign', tone: 'navy', path: '/campaigns' },
+  ] : []
+
+  return (
+    <section className="dashboard-page">
+      <PageHeader
+        eyebrow="Overview"
+        title="Sales intelligence"
+        description="Saved account metrics, pipeline momentum, high-intent companies, and follow-up activity."
+        actions={
+          <Select
+            label="Activity window"
+            value={days}
+            onChange={(e) => { setLoading(true); setError(''); setDays(e.target.value) }}
+          >
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option>
+          </Select>
+        }
+      />
+
+      {error && <ErrorState title="Dashboard unavailable">{error}</ErrorState>}
+
+      {loading ? (
+        <LoadingState label="Loading workspace metrics" />
+      ) : metrics ? (
+        <>
+          <div className="dashboard-metrics-grid">
+            {cards.map((metric) => <MetricCard key={metric.label} metric={metric} />)}
+          </div>
+
+          <Suspense fallback={<LoadingState label="Loading charts" />}>
+            <div className="dashboard-charts-grid">
+              <LazyLeadStatusChart data={overview.charts?.leadsByStatus || []} />
+              <LazyIntentChart data={overview.charts?.intentDistribution || []} />
+              <LazyIndustryChart data={dashboard?.chartData?.companiesByIndustry || []} />
+              <LazyCampaignChart data={overview.charts?.campaignPerformance || dashboard?.chartData?.campaignPerformance || []} />
+            </div>
+          </Suspense>
+
+          <div className="dashboard-bottom-grid">
+            <HighIntentCompanies companies={dashboard?.chartData?.highIntentCompanies || []} />
+            <RecentActivity activities={overview.recentActivity || []} />
+          </div>
+
+          <p className="field-hint">
+            Metrics reflect saved MarketPulse records. Updated {new Date(overview.generatedAt).toLocaleString()}.
+          </p>
+        </>
+      ) : (
+        !error && <EmptyState title="No dashboard data">The analytics service returned no report.</EmptyState>
+      )}
+    </section>
+  )
 }

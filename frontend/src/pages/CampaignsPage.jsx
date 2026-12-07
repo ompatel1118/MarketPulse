@@ -9,6 +9,7 @@ import SearchBar from '../components/SearchBar'
 import Table from '../components/Table'
 import Toast from '../components/Toast'
 import { Badge, Button, PageHeader, Select } from '../components/UI'
+import useAuth from '../context/useAuth'
 import { campaignStatuses } from '../data/campaignOptions'
 import { campaignStatusTone, formatCampaignDate, getCampaignAccountCount, getCampaignSummary, getVisibleCampaigns, paginateCampaigns } from '../utils/campaignUtils'
 
@@ -30,6 +31,8 @@ function getDateRange(campaign) {
 }
 
 export default function CampaignsPage() {
+  const { user } = useAuth()
+  const canManage = ['admin', 'marketing_manager'].includes(user?.role)
   const {
     campaigns, campaignAccounts, companies,
     addCampaign, updateCampaign, updateCampaignStatus, removeCampaign,
@@ -122,37 +125,38 @@ export default function CampaignsPage() {
     { key: 'status', label: 'Status', render: (campaign) => (
       <div className="campaign-status-control">
         <Badge tone={campaignStatusTone(campaign.status)}>{campaign.status}</Badge>
-        <Select className="campaign-status-select-field" aria-label={`Change status for ${campaign.name}`} value={campaign.status} onChange={(event) => changeCampaignStatus(campaign, event.target.value)}>
-          {campaignStatuses.map((item) => <option key={item} value={item}>{item}</option>)}
-        </Select>
+        {canManage && (
+          <Select className="campaign-status-select-field" aria-label={`Change status for ${campaign.name}`} value={campaign.status} onChange={(event) => changeCampaignStatus(campaign, event.target.value)}>
+            {campaignStatuses.map((item) => <option key={item} value={item}>{item}</option>)}
+          </Select>
+        )}
       </div>
     ) },
     { key: 'actions', label: 'Actions', render: (campaign) => (
       <div className="company-row-actions" role="group" aria-label={`Actions for ${campaign.name}`}>
         <Link className="button button-quiet button-small" to={`/campaigns/${campaign.id}`}>View</Link>
-        <Button variant="secondary" className="button-small" aria-label={`Edit ${campaign.name}`} onClick={() => openEdit(campaign)}>Edit</Button>
-        <Button variant="danger" className="button-small" aria-label={`Delete ${campaign.name}`} onClick={() => setCampaignToDelete(campaign)}>Delete</Button>
+        {canManage && <Button variant="secondary" className="button-small" aria-label={`Edit ${campaign.name}`} onClick={() => openEdit(campaign)}>Edit</Button>}
+        {canManage && <Button variant="danger" className="button-small" aria-label={`Archive ${campaign.name}`} onClick={() => setCampaignToDelete(campaign)}>Archive</Button>}
       </div>
     ) },
   ]
 
   return (
     <div className="campaigns-page">
-      <PageHeader eyebrow="Marketing · Campaigns" title="Campaigns" description="Plan campaign audiences and coordinate the company accounts associated with each one." actions={<Button onClick={() => { setSelectedCampaign(null); setFormMode('add') }}><span aria-hidden="true">+</span> Create campaign</Button>} />
-      <p className="companies-demo-note" role="note"><span>Campaign plans and account associations are loaded from the connected workspace. Saving or changing a status does not send campaign messages.</span></p>
+      <PageHeader eyebrow="Marketing · Campaigns" title="Campaigns" description="Plan campaign audiences and coordinate the company accounts associated with each one." actions={canManage ? <Button onClick={() => { setSelectedCampaign(null); setFormMode('add') }}><span aria-hidden="true">+</span> Create campaign</Button> : null} />
 
       {toast && <div className="companies-toast"><Toast message={toast.message} tone={toast.tone} /></div>}
 
-      <section className="campaign-summary-grid" aria-label="Illustrative campaign summary">
-        <SummaryCard label="Total Campaigns" value={summary.total} description="All sample campaign plans" icon="campaign" tone="blue" />
+      <section className="campaign-summary-grid" aria-label="Campaign summary">
+        <SummaryCard label="Total Campaigns" value={summary.total} description="All active workspace plans" icon="campaign" tone="blue" />
         <SummaryCard label="Active Campaigns" value={summary.active} description="Status: Active" icon="chart" tone="green" />
         <SummaryCard label="Completed Campaigns" value={summary.completed} description="Status: Completed" icon="check" tone="navy" />
         <SummaryCard label="Draft Campaigns" value={summary.drafts} description="Status: Draft" icon="target" tone="amber" />
-        <SummaryCard label="Unique Target Accounts" value={summary.targetedAccounts} description="Existing companies linked to campaigns" icon="building" tone="blue" />
+        <SummaryCard label="Unique Target Accounts" value={summary.targetedAccounts} description="Companies linked to campaigns" icon="building" tone="blue" />
       </section>
 
       <section className="company-list-panel" aria-labelledby="campaign-list-title">
-        <header className="company-list-heading"><div><h2 id="campaign-list-title">Campaign workspace</h2><p>Review campaign plans, audience criteria, account links, and local status.</p></div><Badge tone="neutral">{visibleCampaigns.length} {visibleCampaigns.length === 1 ? 'campaign' : 'campaigns'}</Badge></header>
+        <header className="company-list-heading"><div><h2 id="campaign-list-title">Campaign workspace</h2><p>Review campaign plans, audience criteria, account links, and status.</p></div><Badge tone="neutral">{visibleCampaigns.length} {visibleCampaigns.length === 1 ? 'campaign' : 'campaigns'}</Badge></header>
         <div className="campaign-filter-bar">
           <SearchBar className="campaign-search" label="Search campaigns" placeholder="Campaign name, description, or audience" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
           <Select label="Status" aria-label="Filter campaigns by status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1) }}><option value="all">All statuses</option>{campaignStatuses.map((item) => <option key={item} value={item}>{item}</option>)}</Select>
@@ -161,8 +165,8 @@ export default function CampaignsPage() {
           <Button variant="secondary" className="company-reset-button" onClick={resetFilters} disabled={!filtersActive}>Reset</Button>
         </div>
 
-        <div className="company-results-caption" aria-live="polite"><span>Showing {pageData.start}–{pageData.end} of {visibleCampaigns.length} illustrative campaigns</span><span>Sorted by {sort === 'name-asc' ? 'name A to Z' : sort === 'name-desc' ? 'name Z to A' : sort === 'start-asc' ? 'oldest start date' : sort === 'start-desc' ? 'newest start date' : 'target account count'}</span></div>
-        <div className="campaign-table-wrap"><Table columns={columns} rows={pageData.rows} caption="Illustrative campaigns with target audience, dates, associated company count, status, and actions." emptyMessage="No campaigns match these search and filter settings. Reset filters or try another search." /></div>
+        <div className="company-results-caption" aria-live="polite"><span>Showing {pageData.start}–{pageData.end} of {visibleCampaigns.length} campaigns</span><span>Sorted by {sort === 'name-asc' ? 'name A to Z' : sort === 'name-desc' ? 'name Z to A' : sort === 'start-asc' ? 'oldest start date' : sort === 'start-desc' ? 'newest start date' : 'target account count'}</span></div>
+        <div className="campaign-table-wrap"><Table columns={columns} rows={pageData.rows} caption="Campaigns with target audience, dates, associated company count, status, and actions." emptyMessage="No campaigns match these search and filter settings. Reset filters or try another search." /></div>
         <Pagination page={pageData.page} totalPages={pageData.pageCount} onChange={setPage} />
         <p className="campaign-results-footnote">Known contacts at each associated company are shown on campaign details. The campaign-account links represent companies; no individual contact is treated as a campaign recipient.</p>
       </section>
@@ -170,7 +174,7 @@ export default function CampaignsPage() {
       <Modal open={Boolean(formMode)} title={formMode === 'edit' ? 'Edit campaign' : 'Create campaign'} onClose={() => { setFormMode(null); setSelectedCampaign(null) }}>
         {formMode && <CampaignForm key={`${formMode}-${selectedCampaign?.id || 'new'}`} campaign={formMode === 'edit' ? selectedCampaign : null} companies={companies} targetCompanyIds={campaignAccounts.filter((account) => account.campaignId === selectedCampaign?.id).map((account) => account.companyId)} onSave={saveCampaign} onCancel={() => { setFormMode(null); setSelectedCampaign(null) }} />}
       </Modal>
-      <ConfirmationDialog open={Boolean(campaignToDelete)} title="Delete campaign?" message={campaignToDelete ? `This removes ${campaignToDelete.name} and its campaign-account links from this browser session only. It does not change a database record.` : ''} confirmLabel="Delete campaign" destructive onConfirm={confirmDelete} onCancel={() => setCampaignToDelete(null)} />
+      <ConfirmationDialog open={Boolean(campaignToDelete)} title="Archive campaign?" message={campaignToDelete ? `Archive ${campaignToDelete.name}? Archived campaigns are hidden from the active workspace.` : ''} confirmLabel="Archive campaign" destructive onConfirm={confirmDelete} onCancel={() => setCampaignToDelete(null)} />
     </div>
   )
 }

@@ -1,16 +1,41 @@
+import { useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
-import { Badge, EmptyState, PageHeader } from '../components/UI'
+import { Badge, Button, EmptyState, PageHeader } from '../components/UI'
+import useAuth from '../context/useAuth'
 import { getActivityPoints, getIntentCategory, intentActivityLabels, intentTone, leadStatusTone, formatLeadDate, formatLeadValue } from '../utils/leadUtils'
 
 export default function LeadDetailPage() {
   const { leadId } = useParams()
-  const { leads, companies, contacts } = useOutletContext()
+  const { user } = useAuth()
+  const canEdit = ['admin', 'sales_manager', 'sales_rep'].includes(user?.role)
+  const { leads, companies, contacts, addLeadNote } = useOutletContext()
   const lead = leads.find((item) => item.id === leadId)
   const company = lead && companies.find((item) => item.id === lead.companyId)
   const contact = lead && contacts.find((item) => item.id === lead.contactId)
+  const [noteText, setNoteText] = useState('')
+  const [noteError, setNoteError] = useState('')
+  const [savingNote, setSavingNote] = useState(false)
 
   if (!lead) {
     return <div className="lead-detail-page"><PageHeader eyebrow="Sales · Leads" title="Lead not found" description="This saved lead is not available." /><EmptyState title="Lead unavailable"><Link className="button button-secondary" to="/leads">Back to Leads</Link></EmptyState></div>
+  }
+
+  const submitNote = async (event) => {
+    event.preventDefault()
+    if (!noteText.trim()) {
+      setNoteError('Enter a note before saving.')
+      return
+    }
+    setSavingNote(true)
+    setNoteError('')
+    try {
+      await addLeadNote(lead.id, noteText.trim())
+      setNoteText('')
+    } catch (error) {
+      setNoteError(error.response?.data?.message || 'Could not save the note.')
+    } finally {
+      setSavingNote(false)
+    }
   }
 
   const category = getIntentCategory(lead.intentScore)
@@ -34,7 +59,37 @@ export default function LeadDetailPage() {
           <div><dt>Last updated</dt><dd>{formatLeadDate(lead.lastActivity)}</dd></div>
           <div><dt>Intent score</dt><dd className="lead-detail-intent"><strong>{lead.intentScore}/100</strong><Badge tone={intentTone(category)}>{category} intent</Badge></dd></div>
         </dl>
-        <div className="lead-detail-notes"><h3>Notes</h3><p>{lead.notes || 'No notes for this lead.'}</p></div>
+        <div className="lead-detail-notes">
+          <h3>Notes</h3>
+          <p>{lead.notes || 'No summary description for this lead.'}</p>
+          {lead.notesList?.length > 0 && (
+            <ul className="lead-notes-feed">
+              {lead.notesList.map((note) => (
+                <li key={note.id}>
+                  <span>{note.text}</span>
+                  <time>{formatLeadDate(note.createdAt)}</time>
+                </li>
+              ))}
+            </ul>
+          )}
+          {canEdit && (
+            <form className="lead-note-form" onSubmit={submitNote}>
+              <label className="field-label" htmlFor="lead-note-input">Add follow-up note</label>
+              <div className="lead-note-input-row">
+                <input
+                  id="lead-note-input"
+                  className="input"
+                  maxLength="2000"
+                  placeholder="Record call outcome or next step…"
+                  value={noteText}
+                  onChange={(event) => { setNoteText(event.target.value); setNoteError('') }}
+                />
+                <Button type="submit" variant="secondary" disabled={savingNote}>{savingNote ? 'Saving…' : 'Add note'}</Button>
+              </div>
+              {noteError && <span className="field-error">{noteError}</span>}
+            </form>
+          )}
+        </div>
       </section>
 
       <div className="lead-detail-columns">

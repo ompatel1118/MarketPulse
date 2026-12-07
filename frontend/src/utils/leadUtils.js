@@ -1,4 +1,4 @@
-import { leadSources, leadStatuses } from '../data/leadOptions'
+import { leadSources, leadStatuses } from '../data/leadOptions.js'
 
 export const intentActivityPoints = {
   homepage_visit: 5,

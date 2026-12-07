@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { Button, Input, Select } from '../UI'
-
-const taskStatuses = ['Pending', 'In Progress', 'Completed']
-const taskPriorities = ['Low', 'Medium', 'High']
+import { taskPriorities, taskStatuses, validateTaskForm } from '../../utils/taskUtils'
 
 function localDateTime(value) {
   if (!value) return ''
@@ -12,21 +10,26 @@ function localDateTime(value) {
   return new Date(date.getTime() - offset).toISOString().slice(0, 16)
 }
 
-export default function TaskForm({ task, users, companies, contacts, leads, campaigns, isSalesRep, onSave, onCancel }) {
+const idOf = (value) => (value && typeof value === 'object' ? value._id || value.id : value) || ''
+
+export default function TaskForm({ task, users = [], companies = [], contacts = [], leads = [], campaigns = [], isSalesRep = false, onSave, onCancel }) {
+  const isEdit = Boolean(task?._id || task?.id)
+  const lockRelationships = isSalesRep && isEdit
   const [values, setValues] = useState({
     title: task?.title || '',
     description: task?.description || '',
     dueDate: localDateTime(task?.dueDate),
     status: task?.status || 'Pending',
     priority: task?.priority || 'Medium',
-    assignedTo: task?.assignedTo?._id || task?.assignedTo?.id || task?.assignedTo || users[0]?.id || '',
-    companyId: task?.companyId?._id || task?.companyId?.id || task?.companyId || '',
-    contactId: task?.contactId?._id || task?.contactId?.id || task?.contactId || '',
-    leadId: task?.leadId?._id || task?.leadId?.id || task?.leadId || '',
-    campaignId: task?.campaignId?._id || task?.campaignId?.id || task?.campaignId || '',
+    assignedTo: idOf(task?.assignedTo) || users[0]?.id || users[0]?._id || '',
+    companyId: idOf(task?.companyId),
+    contactId: idOf(task?.contactId),
+    leadId: idOf(task?.leadId),
+    campaignId: idOf(task?.campaignId),
   })
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
+
   const linkedContacts = contacts.filter((contact) => contact.companyId === values.companyId)
   const linkedLeads = leads.filter((lead) => !values.companyId || lead.companyId === values.companyId)
   const linkedCampaigns = campaigns.filter((campaign) => !values.companyId || campaign.targetCompanyIds?.includes(values.companyId))
@@ -40,69 +43,92 @@ export default function TaskForm({ task, users, companies, contacts, leads, camp
         if (leads.find((lead) => lead.id === current.leadId)?.companyId !== value) next.leadId = ''
         if (!campaigns.find((campaign) => campaign.id === current.campaignId)?.targetCompanyIds?.includes(value)) next.campaignId = ''
       }
+      if (name === 'leadId' && value) {
+        const chosenLead = leads.find((lead) => lead.id === value)
+        if (chosenLead?.companyId && !current.companyId) {
+          next.companyId = chosenLead.companyId
+        }
+      }
       return next
     })
-    setErrors((current) => ({ ...current, [name]: '' }))
+    setErrors((current) => ({ ...current, [name]: '', relationships: '' }))
   }
 
   const submit = async (event) => {
     event.preventDefault()
-    const nextErrors = {}
-    if (!values.title.trim()) nextErrors.title = 'Enter a task title.'
-    if (!values.dueDate || Number.isNaN(new Date(values.dueDate).getTime())) nextErrors.dueDate = 'Choose a valid due date.'
-    if (!users.some((user) => user.id === values.assignedTo)) nextErrors.assignedTo = 'Choose an active team member.'
-    if (values.contactId && !linkedContacts.some((contact) => contact.id === values.contactId)) nextErrors.contactId = 'Choose a contact from the selected company.'
-    if (values.leadId && !linkedLeads.some((lead) => lead.id === values.leadId)) nextErrors.leadId = 'Choose a lead from the selected company.'
-    if (values.campaignId && !linkedCampaigns.some((campaign) => campaign.id === values.campaignId)) nextErrors.campaignId = 'Choose a campaign targeting the selected company.'
-    if (!task && !values.assignedTo) nextErrors.assignedTo = 'Choose an assignee.'
-    if (isSalesRep && task && ['companyId', 'contactId', 'leadId', 'campaignId'].some((field) => values[field] !== String(task[field]?._id || task[field] || ''))) {
-      nextErrors.relationships = 'Only a manager can change task relationships.'
-    }
+    const relationshipChanged = lockRelationships && ['companyId', 'contactId', 'leadId', 'campaignId'].some(
+      (field) => values[field] !== idOf(task?.[field])
+    )
+    const nextErrors = validateTaskForm(
+      { ...values, _relationshipLocked: relationshipChanged },
+      { users, contacts: linkedContacts, leads: linkedLeads, campaigns: linkedCampaigns, isSalesRep, isEdit }
+    )
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     setSaving(true)
     try {
-      await onSave({
-        ...values,
+      const payload = {
         title: values.title.trim(),
         description: values.description.trim(),
         dueDate: new Date(values.dueDate).toISOString(),
-        companyId: values.companyId || undefined,
-        contactId: values.contactId || undefined,
-        leadId: values.leadId || undefined,
-        campaignId: values.campaignId || undefined,
-        assignedTo: isSalesRep ? undefined : values.assignedTo,
-      })
-    } finally { setSaving(false) }
+        status: values.status,
+        priority: values.priority,
+      }
+      if (!isSalesRep) payload.assignedTo = values.assignedTo
+      if (!lockRelationships) {
+        payload.companyId = values.companyId || undefined
+        payload.contactId = values.contactId || undefined
+        payload.leadId = values.leadId || undefined
+        payload.campaignId = values.campaignId || undefined
+      }
+      await onSave(payload)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <form className="task-form" noValidate onSubmit={submit}>
       <div className="task-form-grid">
-        <Input label="Task title" name="title" maxLength="160" required value={values.title} onChange={change} error={errors.title} />
+        <Input label="Task title" name="title" maxLength="160" required value={values.title} onChange={change} error={errors.title} placeholder="Follow up on pricing quote" />
         <Input label="Due date and time" name="dueDate" type="datetime-local" required value={values.dueDate} onChange={change} error={errors.dueDate} />
-        <Select label="Status" name="status" value={values.status} onChange={change}>{taskStatuses.map((status) => <option key={status}>{status}</option>)}</Select>
-        <Select label="Priority" name="priority" value={values.priority} onChange={change}>{taskPriorities.map((priority) => <option key={priority}>{priority}</option>)}</Select>
+        <Select label="Status" name="status" value={values.status} onChange={change} error={errors.status}>
+          {taskStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+        </Select>
+        <Select label="Priority" name="priority" value={values.priority} onChange={change} error={errors.priority}>
+          {taskPriorities.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
+        </Select>
         <Select label="Assigned team member" name="assignedTo" value={values.assignedTo} onChange={change} disabled={isSalesRep} error={errors.assignedTo}>
+          <option value="">Choose a team member</option>
           {users.map((user) => <option key={user.id} value={user.id}>{user.name} · {user.role.replaceAll('_', ' ')}</option>)}
         </Select>
-        <Select label="Related company" name="companyId" value={values.companyId} onChange={change} disabled={isSalesRep || !companies.length}>
-          <option value="">No company</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
+        <Select label="Related company" name="companyId" value={values.companyId} onChange={change} disabled={lockRelationships || !companies.length}>
+          <option value="">No company</option>
+          {companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
         </Select>
-        <Select label="Related contact" name="contactId" value={values.contactId} onChange={change} disabled={isSalesRep || !values.companyId} error={errors.contactId}>
-          <option value="">No contact</option>{linkedContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.firstName} {contact.lastName}</option>)}
+        <Select label="Related contact" name="contactId" value={values.contactId} onChange={change} disabled={lockRelationships || !values.companyId} error={errors.contactId}>
+          <option value="">No contact</option>
+          {linkedContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.firstName} {contact.lastName}</option>)}
         </Select>
-        <Select label="Related lead" name="leadId" value={values.leadId} onChange={change} disabled={isSalesRep || !values.companyId} error={errors.leadId}>
-          <option value="">No lead</option>{linkedLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.name}</option>)}
+        <Select label="Related lead" name="leadId" value={values.leadId} onChange={change} disabled={lockRelationships || !linkedLeads.length} error={errors.leadId}>
+          <option value="">No lead</option>
+          {linkedLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.title || lead.name}</option>)}
         </Select>
-        <Select label="Related campaign" name="campaignId" value={values.campaignId} onChange={change} disabled={isSalesRep || !campaigns.length} error={errors.campaignId}>
-          <option value="">No campaign</option>{linkedCampaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
+        <Select label="Related campaign" name="campaignId" value={values.campaignId} onChange={change} disabled={lockRelationships || !linkedCampaigns.length} error={errors.campaignId}>
+          <option value="">No campaign</option>
+          {linkedCampaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
         </Select>
       </div>
       {errors.relationships && <p className="field-error" role="alert">{errors.relationships}</p>}
-      <div className="field"><label className="field-label" htmlFor="task-description">Description</label><textarea id="task-description" className="input" name="description" rows="4" maxLength="2000" value={values.description} onChange={change} /></div>
-      <p className="task-form-note">Overdue status is calculated from the due date and is cleared automatically when the task is completed.</p>
-      <div className="dialog-actions"><Button variant="secondary" onClick={onCancel}>Cancel</Button><Button type="submit" disabled={saving} aria-busy={saving}>{saving ? 'Saving…' : task ? 'Save task' : 'Create task'}</Button></div>
+      <div className="field">
+        <label className="field-label" htmlFor="task-description">Description</label>
+        <textarea id="task-description" className="input lead-notes-input" name="description" rows="3" maxLength="2000" value={values.description} onChange={change} placeholder="Add context, call agenda, or deliverables…" />
+      </div>
+      <p className="lead-form-note">Overdue status is computed automatically from the due date and cleared when marked Completed.</p>
+      <div className="dialog-actions">
+        <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" disabled={saving} aria-busy={saving}>{saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create task'}</Button>
+      </div>
     </form>
   )
 }

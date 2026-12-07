@@ -3,7 +3,7 @@ import { Button, Input, Select } from '../UI'
 import { leadSources, leadStatuses } from '../../data/leadOptions'
 import { validateLeadForm } from '../../utils/leadUtils'
 
-function getValues(lead, users) {
+function getValues(lead, users = []) {
   return {
     name: lead?.name || '',
     companyId: lead?.companyId || '',
@@ -16,7 +16,7 @@ function getValues(lead, users) {
   }
 }
 
-export default function LeadForm({ lead, companies, contacts, users, onSave, onCancel }) {
+export default function LeadForm({ lead, companies, contacts, users = [], isSalesRep = false, onSave, onCancel }) {
   const [values, setValues] = useState(() => getValues(lead, users))
   const [errors, setErrors] = useState({})
   const [isSaving, setIsSaving] = useState(false)
@@ -78,7 +78,7 @@ export default function LeadForm({ lead, companies, contacts, users, onSave, onC
         <Select label="Lead status" name="status" required value={values.status} onChange={update} error={errors.status}>
           {leadStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
         </Select>
-        <Select label="Assigned team member" name="assignedTo" required value={values.assignedTo} onChange={update} error={errors.assignedTo}>
+        <Select label="Assigned team member" name="assignedTo" required value={values.assignedTo} onChange={update} error={errors.assignedTo} disabled={isSalesRep}>
           <option value="">Choose a team member</option>
           {users.map((user) => <option key={user.id} value={user.id}>{user.name} · {user.role.replaceAll('_', ' ')}</option>)}
         </Select>

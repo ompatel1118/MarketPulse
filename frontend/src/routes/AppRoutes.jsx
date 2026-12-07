@@ -1,13 +1,13 @@
+import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from '../layouts/AppLayout'
-import FoundationPage from '../pages/FoundationPage'
+import { LoadingState } from '../components/UI'
 import ModulePlaceholder from '../pages/ModulePlaceholder'
 import NotFoundPage from '../pages/NotFoundPage'
 import AuthLayout from '../layouts/AuthLayout'
 import LoginPage from '../pages/auth/LoginPage'
 import RegisterPage from '../pages/auth/RegisterPage'
 import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage'
-import DashboardPage from '../pages/DashboardPage'
 import CompanyManagementLayout from '../layouts/CompanyManagementLayout'
 import CompaniesPage from '../pages/CompaniesPage'
 import CompanyDetailPage from '../pages/CompanyDetailPage'
@@ -24,11 +24,18 @@ import SalesDataLayout from '../layouts/SalesDataLayout'
 import ProtectedRoute from './ProtectedRoute'
 import ResetPasswordPage from '../pages/auth/ResetPasswordPage'
 import { navigationGroups } from './navigation'
-import TasksPage from '../pages/TasksPage'
-import TaskDetailPage from '../pages/TaskDetailPage'
-import AnalyticsPage from '../pages/AnalyticsPage'
-import NotificationsPage from '../pages/NotificationsPage'
-import SettingsPage from '../pages/SettingsPage'
+
+const DashboardPage = lazy(() => import('../pages/DashboardPage'))
+const TasksPage = lazy(() => import('../pages/TasksPage'))
+const TaskDetailPage = lazy(() => import('../pages/TaskDetailPage'))
+const AnalyticsPage = lazy(() => import('../pages/AnalyticsPage'))
+const NotificationsPage = lazy(() => import('../pages/NotificationsPage'))
+const SettingsPage = lazy(() => import('../pages/SettingsPage'))
+const FoundationPage = lazy(() => import('../pages/FoundationPage'))
+
+const withSuspense = (element) => (
+  <Suspense fallback={<LoadingState label="Loading workspace view" />}>{element}</Suspense>
+)
 
 const modules = navigationGroups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })))
 const placeholderModules = modules.filter((module) => !['/dashboard', '/companies', '/contacts', '/leads', '/campaigns', '/tasks', '/analytics', '/notifications', '/settings'].includes(module.path))
@@ -43,12 +50,12 @@ export default function AppRoutes() {
       <Route element={<ProtectedRoute />}>
       <Route element={<AppLayout />}>
         <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard" element={<DashboardPage />} />
-        <Route path="tasks" element={<TasksPage />} />
-        <Route path="tasks/:taskId" element={<TaskDetailPage />} />
-        <Route path="analytics" element={<AnalyticsPage />} />
-        <Route path="notifications" element={<NotificationsPage />} />
-        <Route path="settings" element={<SettingsPage />} />
+        <Route path="dashboard" element={withSuspense(<DashboardPage />)} />
+        <Route path="tasks" element={withSuspense(<TasksPage />)} />
+        <Route path="tasks/:taskId" element={withSuspense(<TaskDetailPage />)} />
+        <Route path="analytics" element={withSuspense(<AnalyticsPage />)} />
+        <Route path="notifications" element={withSuspense(<NotificationsPage />)} />
+        <Route path="settings" element={withSuspense(<SettingsPage />)} />
         <Route element={<SalesDataLayout />}>
           <Route path="companies" element={<CompanyManagementLayout />}>
             <Route index element={<CompaniesPage />} />
@@ -70,8 +77,8 @@ export default function AppRoutes() {
         {placeholderModules.map((module) => (
           <Route key={module.path} path={module.path.slice(1)} element={<ModulePlaceholder module={module} />} />
         ))}
-        <Route path="profile" element={<SettingsPage />} />
-        <Route path="design-system" element={<FoundationPage />} />
+        <Route path="profile" element={withSuspense(<SettingsPage />)} />
+        <Route path="design-system" element={withSuspense(<FoundationPage />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       </Route>

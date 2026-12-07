@@ -11,10 +11,26 @@ const { setNotificationSocket, startTaskDueCheck } = require('./services/notific
 
 const PORT = process.env.PORT || 5000;
 
+const connectDatabaseWithRetry = async () => {
+  let delayMs = 2000;
+  while (true) {
+    try {
+      await connectDB();
+      return;
+    } catch (error) {
+      if (!process.env.MONGODB_URI && !process.env.MONGO_URI) {
+        console.error('MongoDB configuration is missing; database-dependent API calls will return 503.');
+        return;
+      }
+      console.error(`MongoDB connection attempt failed (${error.name || 'Error'}); retrying in ${delayMs / 1000}s`);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      delayMs = Math.min(delayMs * 2, 30000);
+    }
+  }
+};
+
 const startServer = async () => {
-  connectDB().catch((error) => {
-    console.error(`MongoDB startup warning: ${error.message}`);
-  });
+  void connectDatabaseWithRetry();
 
   const httpServer = http.createServer(app);
   const allowedOrigins = process.env.CORS_ORIGIN

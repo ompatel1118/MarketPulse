@@ -95,7 +95,6 @@ const seedDemo = async () => {
     }
 
     console.log('Demo data seeded');
-    console.log(`Demo password: ${password}`);
   } catch (error) {
     console.error(error);
   } finally {

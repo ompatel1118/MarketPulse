@@ -27,7 +27,11 @@ const validatePassword = (password) => {
   }
 };
 
-const issueSession = (res, user, remember = false) => setSessionCookie(res, generateToken(user._id, user.tokenVersion || 0, remember), remember);
+const issueSession = (res, user, remember = false) => {
+  const token = generateToken(user._id, user.tokenVersion || 0, remember);
+  setSessionCookie(res, token, remember);
+  return token;
+};
 
 const register = async (req, res, next) => {
   try {
@@ -51,8 +55,8 @@ const register = async (req, res, next) => {
       password: await bcrypt.hash(password, 12),
       role: 'sales_rep'
     });
-    issueSession(res, user, true);
-    res.status(201).json({ user: userResponse(user) });
+    const token = issueSession(res, user, true);
+    res.status(201).json({ token, user: userResponse(user) });
   } catch (error) {
     if (error.code === 11000) error.statusCode = 409, error.message = 'Email is already registered';
     next(error);
@@ -67,8 +71,8 @@ const login = async (req, res, next) => {
     const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password +tokenVersion');
     if (!user || !(await bcrypt.compare(password, user.password))) throw httpError(401, 'Invalid email or password');
     if (!user.isActive) throw httpError(401, 'Account is inactive');
-    issueSession(res, user, req.body.remember === true);
-    res.status(200).json({ user: userResponse(user) });
+    const token = issueSession(res, user, req.body.remember === true);
+    res.status(200).json({ token, user: userResponse(user) });
   } catch (error) { next(error); }
 };
 
@@ -94,7 +98,7 @@ const updateProfile = async (req, res, next) => {
       updates.company = req.body.company.trim();
     }
     if (!Object.keys(updates).length) throw httpError(400, 'Provide a profile field to update');
-    const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true, runValidators: true });
+    const user = await User.findByIdAndUpdate(req.user._id, updates, { returnDocument: 'after', runValidators: true });
     res.status(200).json({ user: userResponse(user) });
   } catch (error) { next(error); }
 };
@@ -119,8 +123,13 @@ const forgotPassword = async (req, res, next) => {
   try {
     validateEmail(req.body.email);
     const now = Date.now();
+    for (const [key, times] of resetRequests.entries()) {
+      const fresh = times.filter((time) => now - time < resetWindowMs);
+      if (fresh.length) resetRequests.set(key, fresh);
+      else resetRequests.delete(key);
+    }
     const clientKey = req.ip || req.socket.remoteAddress || 'unknown';
-    const attempts = (resetRequests.get(clientKey) || []).filter((time) => now - time < resetWindowMs);
+    const attempts = resetRequests.get(clientKey) || [];
     if (attempts.length >= resetRequestLimit) throw httpError(429, 'Please wait before requesting another password reset');
     attempts.push(now);
     resetRequests.set(clientKey, attempts);

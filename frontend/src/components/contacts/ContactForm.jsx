@@ -64,7 +64,7 @@ export default function ContactForm({ contact, companies, onSave, onCancel }) {
       </div>
       <div className="field">
         <label className="field-label" htmlFor="contact-notes">Notes</label>
-        <textarea id="contact-notes" className="input contact-notes-input" name="notes" rows="3" maxLength="500" placeholder="Add an illustrative note" value={values.notes} onChange={update} />
+        <textarea id="contact-notes" className="input contact-notes-input" name="notes" rows="3" maxLength="500" placeholder="Add a contact note" value={values.notes} onChange={update} />
         <span className="field-hint">Optional · up to 500 characters</span>
       </div>
       <p className="contact-form-note">Changes are saved to the connected workspace.</p>

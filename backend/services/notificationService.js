@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
 const Task = require('../models/Task');
 const User = require('../models/User');
@@ -26,6 +27,7 @@ const createNotification = async (data) => {
 
 const startTaskDueCheck = () => {
   const checkDueTasks = async () => {
+    if (mongoose.connection.readyState !== 1) return;
     try {
       const now = new Date();
       const in24Hours = new Date(now.getTime() + 24 * 60 * 60 * 1000);

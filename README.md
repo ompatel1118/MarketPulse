@@ -118,6 +118,15 @@ Copy `backend/.env.example` to `backend/.env`, then set its values. Never commit
 | `ADMIN_EMAIL` | Initial admin account email |
 | `ADMIN_PASSWORD` | Initial admin account password |
 | `DEMO_PASSWORD` | Password used by demo users |
+| `FRONTEND_URL` | Frontend origin used to build reset links |
+| `EMAIL_API_KEY` | Optional email provider API key for production password reset |
+| `EMAIL_FROM` | Verified sender address for password reset emails |
+| `EMAIL_API_URL` | Optional provider endpoint (defaults to Resend) |
+| `ACTIVITY_INGESTION_KEY` | Key required by the public activity ingestion endpoint |
+
+The frontend accepts `VITE_API_URL` in `frontend/.env` to override the API base URL; otherwise it uses `http://localhost:5000`.
+
+For production, set `NODE_ENV=production`, `MONGODB_URI`, a strong unique `JWT_SECRET`, the exact deployed frontend origin in `CORS_ORIGIN`, `FRONTEND_URL`, and a strong `ACTIVITY_INGESTION_KEY`. Set `VITE_API_URL` before building the frontend. HTTPS is required for production session cookies. Configure `EMAIL_API_KEY` and `EMAIL_FROM` to enable password-reset delivery. Supply secrets through the deployment platform's secret store; never copy `.env` into a deployment artifact.
 
 ## Database Models
 The application uses MongoDB collections through Mongoose. See [Database Design](docs/database-design.md) for fields, relationships, indexes, validation, and unresolved decisions.
@@ -139,7 +148,7 @@ The application uses MongoDB collections through Mongoose. See [Database Design]
 4. Check the API health endpoint at `http://localhost:5000/api/health`.
 5. Start the frontend with `npm run dev`.
 
-The API reads `PORT` and `MONGODB_URI` from `backend/.env` and uses port `5000` when no port is configured. On 2026-12-05, a Mongoose connection authenticated to Atlas, an admin ping succeeded, and the running `GET /api/health` endpoint reported `database: connected`. Earlier DNS timeout and blocked-loopback notes are historical; this check confirms current connectivity, not every API feature.
+The API reads `PORT` and `MONGODB_URI` from `backend/.env` and uses port `5000` when no port is configured. On 2026-12-07, the MongoDB URI in the supplied Atlas credentials file passed an authenticated read-only ping outside the sandbox. It was copied into the ignored `backend/.env` without displaying or committing the credential. An earlier API registration attempt failed during database connection; CORS preflight succeeded. The backend returns HTTP 503 promptly while MongoDB is unavailable and retries transient startup connection failures with bounded backoff. Verify `/api/health` reports `database: connected` before registering users.
 
 To create or update the admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env`, then run:
 
@@ -161,6 +170,36 @@ Company APIs are available under `/api/companies` and require a Bearer token.
 - `/api/notifications` — own notifications and read state
 - `/api/users` — admin-only user management
 - `/api/analytics/dashboard` — role-aware dashboard metrics and charts
+
+## F10 Verification
+
+Run checks from their package directories:
+
+```bash
+cd backend && npm test
+cd ../frontend && npm run lint && npm test && npm run build
+```
+
+The automated tests use Node's built-in test runner. Backend unit/API tests mock Mongoose calls. `npm run test:integration` runs the opt-in MongoDB suite only when `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, and `MONGODB_TEST_ALLOW_DROP=1` are explicitly set. The database name must start with `marketpulse_f11_test_` and fit MongoDB's 38-byte limit; the suite drops only that named test database before and after execution. Use a separate test database and database user, never the project/production database.
+
+F11 verification: backend unit/API tests 15 passed (the opt-in DB test is skipped by default); isolated Atlas integration test 1 passed; frontend tests 5 passed; frontend lint and production build passed. The isolated test verified persisted CRUD, role restrictions, relationship validation, task lifecycle, user-scoped notifications, settings, analytics, activity scoring, and safe archival. Read-only authenticated project-database checks returned HTTP 200 for login, profile, user settings/assignment, companies, contacts, leads, campaigns, tasks, notifications, analytics dashboard, and analytics overview. No project-database writes were made during F11.
+
+Full npm audits on 2026-12-07 reported zero vulnerabilities after applying compatible overrides for frontend Socket.IO `ws` and backend `nodemon`'s `minimatch` dependencies.
+
+Production password-reset email is not active until `EMAIL_API_KEY` and `EMAIL_FROM` are configured. Development mode may return a development-only reset URL for local use. Avoid running destructive or write-based acceptance checks against the project Atlas database; configure a separate test database first.
+
+## Deployment Readiness
+
+No deployment or external infrastructure was changed in F11. The repository is prepared for target-neutral deployment, but no hosting target has been selected. Before deployment:
+
+1. Create a production MongoDB user with least-privilege access and network allowlisting.
+2. Set production environment variables listed above in the host's secret manager.
+3. Set `VITE_API_URL` before building (`cd frontend && npm run build`) and publish `frontend/dist` as static assets.
+4. Start the backend with `cd backend && npm start`; configure HTTPS, exact CORS origin, and `FRONTEND_URL`.
+5. Check `GET /api/health` for HTTP 200 and `database: connected`, then verify login, cookie behavior, and password-reset delivery on the deployed host.
+6. Run backend/frontend tests and npm audits in CI. Never point destructive tests at the project database.
+
+Until a host, production origins, and email-provider credentials are configured, deployment and production email remain unverified.
 
 To seed demo users and data:
 
@@ -211,20 +250,20 @@ Protected routes:
 ## Current Project Status
 - Backend setup, authentication, domain models, REST modules, analytics, seed utilities, and Socket.IO integration are implemented.
 - Frontend F02 design system is implemented and browser-verified. The F03 responsive application shell is implemented with grouped navigation, breadcrumbs, global search preview, profile menu preview, and module placeholders.
-- F01/F02 foundation, F03 shell, F04 authentication previews, F05 dashboard, F06 Companies UI, F07 Contacts UI, F08 Leads UI, and F09 Campaigns UI are implemented. Tasks, analytics, notifications, and settings remain placeholder pages; authentication screens are not connected to backend services.
-- F04 adds frontend-only login, registration, and password-recovery previews. Forms validate locally and explicitly state that no login, account creation, or reset email took place.
+- F10 recovery has connected authentication, companies, contacts, leads, campaigns, dashboard, tasks, analytics, notifications, and settings to the existing APIs. Tasks, analytics, notifications, and settings render live API data; the previous frontend-only sales previews now use persisted API records.
+- Current auth implementation connects login, registration, logout, profile, and password-change screens to the backend. Password-reset email still requires provider configuration.
 - Frontend production build and lint pass. The carried Fast Refresh warning in `AuthContext.jsx` was resolved in F05 by moving the hook out of the provider module.
-- Backend startup reaches its listen step without waiting for MongoDB; health HTTP response verification is blocked by sandbox loopback restrictions.
+- Backend starts independently of MongoDB so its health route remains available; database-dependent API calls now fail fast with HTTP 503 while the database is disconnected.
 - Planning and documentation baseline is available.
-- Atlas connectivity was verified on 2026-12-05 by authenticated Mongoose connection, database ping, and `GET /api/health` (`database: connected`). Frontend F09 made no database or API requests.
+- Atlas connectivity was rechecked on 2026-12-07: `/api/health` returned HTTP 200 with `database: connected`; a generated test `sales_rep` account registered and logged in through the API. Its temporary credentials are kept only in ignored `backend/.env`.
 - Production deployment configuration is pending.
-- F09 is complete with known issues. F10 has not started.
+- F11 database CRUD/persistence acceptance passed in a uniquely named disposable database; its cleanup was verified. Remaining acceptance is production email delivery, browser review, complete role-matrix review, and a host-specific deployment smoke test.
 
 ### Frontend architecture and routes
 - `frontend/src/layouts/AppLayout.jsx` owns the responsive shell and sidebar state. `Sidebar.jsx` owns grouped route links; `Topbar.jsx` owns breadcrumbs, search preview, notifications access, and the profile menu preview.
-- `frontend/src/routes/navigation.js` is the shared source for sidebar groups, route labels, and breadcrumb metadata. `/dashboard` renders F05, `/companies` and `/companies/:companyId` render F06, `/contacts` and `/contacts/:contactId` render F07, and `/leads` and `/leads/:leadId` render F08, and `/campaigns` and `/campaigns/:campaignId` render F09. Remaining planned modules use reusable placeholder screens.
+- `frontend/src/routes/navigation.js` is the shared source for sidebar groups, route labels, and breadcrumb metadata. `/dashboard`, `/companies`, `/contacts`, `/leads`, `/campaigns`, `/tasks`, `/analytics`, `/notifications`, and `/settings` render API-connected pages. `/design-system` remains the F02 component showcase; unimplemented routes use reusable placeholders.
 - `/` redirects to `/dashboard`. Sidebar routes are `/dashboard`, `/companies`, `/contacts`, `/leads`, `/tasks`, `/campaigns`, `/analytics`, `/notifications`, and `/settings`. The profile menu links to `/profile` and `/settings`; `/design-system` keeps the F02 component showcase available. Unknown paths show a not-found screen.
-- Tasks, analytics, notifications, and settings remain navigation scaffolds. Search and profile actions are previews. F04 authentication forms validate locally and do not authenticate users or create accounts. F05–F08 business data is illustrative and local; no API, database, or Socket.IO request is active for these pages.
+- The shared Axios client in `frontend/src/services/api.js` uses the backend URL from `VITE_API_URL` (default `http://localhost:5000`), sends session cookies, and handles expired sessions. Topbar search remains a non-functional preview and is labeled as such.
 
 ### F05 dashboard
 - `/dashboard` renders the first product page with six illustrative KPI cards, four Recharts visualizations, a high-intent companies table, and a recent activity panel.
@@ -249,10 +288,10 @@ Protected routes:
 
 ### F06 issue register and carry-forward items
 - Medium / Deferred: auth forms remain local previews; login/registration API integration and mapping first/last/company fields to the API `name` field are outstanding.
-- Medium / Deferred: backend password recovery and email delivery are not implemented.
-- Medium / Deferred: product modules other than Dashboard and Companies remain placeholders.
-- Low / Unresolved tooling: no automated frontend test runner is configured.
-- Historical F06 note: Atlas verification had not succeeded during that phase. A later authenticated connection, ping, and health check confirmed connectivity on 2026-12-05; feature endpoints remain separately unverified.
+- Medium / Configuration required: production password-reset email delivery needs `EMAIL_API_KEY` and `EMAIL_FROM`; without them, the backend intentionally does not deliver email. In non-production it returns a development-only reset URL.
+- Medium / Verification gap: an isolated MongoDB suite verified persisted CRUD and representative admin/sales-rep authorization; the full four-role authorization matrix and production-host acceptance remain unverified.
+- Low / Verification gap: Edge was unavailable in this execution environment, so F10 responsive browser verification at 1440px, 900px, and 390px was not performed.
+- High / Dependency advisory resolved: the frontend Socket.IO client's `ws` dependency was pinned through npm overrides to a patched compatible 8.23.x release after npm audit reported a denial-of-service advisory.
 - Pre-existing backend and planning-document worktree changes were preserved and left outside F06.
 
 ## F07 Contacts management UI and issue recovery
@@ -280,11 +319,11 @@ Protected routes:
 | Severity | Status | Issue | Reason / next action |
 |---|---|---|---|
 | Medium | Deferred | F04 auth previews are not connected; registration fields are first/last/company while the API expects `name`, `email`, and `password`. | Keep the explicit preview until API mapping and auth integration are agreed. |
-| Medium | Deferred | Password recovery API and email delivery are not implemented. | Define and build a backend recovery flow before enabling reset requests. |
-| Medium | Known frontend limitation | Company and contact CRUD is browser-memory-only and resets on full reload; deleting a company does not cascade to contacts. | Connect to authorized APIs in a later integration phase and define archive/delete behavior. |
-| Medium | Deferred | Tasks, analytics, notifications, and settings remain placeholders. | Implement in their planned frontend phases. |
-| Low | Unresolved | No automated frontend test runner is configured. | The package exposes lint/build only; choose a test approach in the testing phase. |
-| Medium | Resolved (connectivity) | Earlier README and backend notes gave conflicting Atlas status. | On 2026-12-05, authenticated Mongoose ping and `/api/health` both confirmed connection. Feature-specific API checks remain pending. |
+| Medium | Configuration required | Production password reset requires a configured email provider (`EMAIL_API_KEY`, `EMAIL_FROM`, optionally `EMAIL_API_URL`). | Configure provider credentials in ignored `backend/.env` and verify delivery. |
+| Medium | Verification gap | Backend endpoint tests mock model methods and do not cover full CRUD against an isolated MongoDB test database. | Add isolated integration infrastructure before relying on automated persistence acceptance. |
+| Low | Verification gap | F10 browser checks at desktop/tablet/mobile widths were not available in this environment. | Verify 1440px, 900px, and 390px in a supported browser. |
+| Resolved | Database connectivity | Conflicting historical Atlas status in older phase notes. | On 2026-12-07, `/api/health` returned HTTP 200 and `database: connected`; registration and login were verified. |
+| Resolved | Frontend dependency audit | `ws` in the Socket.IO client dependency chain had a high-severity advisory. | Applied a compatible `ws` 8.23.x override; npm audit now reports no frontend vulnerabilities. |
 | N/A | Preserved | Backend and planning-document worktree changes predate F07. | They were inspected and left untouched. |
 
 The earlier Fast Refresh lint warning and Recharts chunk-size warning were fixed in F05. No paused or blocked frontend tasks were found in the reviewed phase notes. F08 browser checks covered the new lead flow and routes; app page dimensions and the table's internal scroll were checked at 1440px, 900px, and 390px. The phase status is **Completed with known issues** because deferred integrations and test tooling remain outstanding.
@@ -304,7 +343,7 @@ The earlier Fast Refresh lint warning and Recharts chunk-size warning were fixed
 |---|---|---|
 | 2026-12-05 | Added the F06 local Companies management and detail UI, validation, and verification notes. | Provide a reusable frontend company workflow while backend integration remains out of scope. |
 
-At F06 completion, Contacts was the next recommendation. F07, F08, and F09 have since completed; F10 has not started.
+At F06 completion, Contacts was the next recommendation. F07, F08, and F09 have since completed; F10 recovery is now in progress.
 - Checked the chart range selector, chart tooltip, active sidebar route, mobile drawer Escape behavior, profile dropdown Escape behavior, design-system dropdown and modal Escape handling, Companies placeholder, unknown route, and F04 auth layouts and form errors. Browser console reported no errors.
 - No automated frontend test script is defined in `frontend/package.json`; the available project checks are lint and build, with manual browser regression through Edge DevTools Protocol.
 
@@ -375,5 +414,12 @@ No paused frontend tasks were listed in the reviewed project notes. The existing
 | 2026-12-05 | Implemented F07 Contacts UI and recovered relationship state consistency | Added local contact management, ID-based company links, cross-view state, browser regression coverage, and current issue tracking |
 | 2026-12-05 | Implemented F08 Leads management UI and issue recovery | Added local lead management linked to shared company/contact examples, detail history, responsive checks, and updated issue tracking |
 | 2026-12-05 | Implemented F09 Campaign management UI and recovered illustrative lead scoring | Added local campaign workflows and stable account associations, and derived sample lead scores from activities |
+| 2026-12-07 | Return HTTP 503 while MongoDB is unavailable | Avoid misleading registration 500 responses and long Mongoose buffer waits when Atlas cannot be reached |
+| 2026-12-07 | Sync the ignored backend Mongo URI and retry transient startup failures | Use the supplied Atlas-generated URI securely and recover after transient TLS/network failures |
+| 2026-12-07 | Verify live registration and login against Atlas | Created a test sales representative through the public auth API and confirmed the account can log in |
+| 2026-12-07 | Recover F10 API-backed modules and test coverage | Connected workspace pages to persisted API data, completed task/analytics/notification/settings flows, and added frontend/backend test suites |
+| 2026-12-07 | Patch frontend WebSocket dependency advisory | Apply a compatible `ws` 8.23.x override after npm audit reported a denial-of-service vulnerability |
+| 2026-12-07 | Complete F11 isolated API persistence acceptance | Add a guarded MongoDB suite, fix Mongoose 9 activity-score updates, verify CRUD/RBAC/relationships/scoring, and document deployment setup |
+| 2026-12-07 | Patch backend development dependency advisories | Apply a scoped `nodemon`/`minimatch` override and verify npm audit |
 
-F08 Leads and F09 Campaigns are complete. F10 has not started.
+F11 remains open because production password-reset delivery, browser responsive review, a complete role-matrix review, and target-specific deployment smoke testing are not verified. Do not describe F11 as complete.

@@ -82,9 +82,10 @@ MarketPulse/
 │   ├── models/         (User.js, Company.js, Contact.js, Lead.js, Activity.js, Campaign.js, CampaignAccount.js, Task.js, Notification.js)
 │   ├── controllers/    (authController.js, companyController.js, contactController.js, leadController.js, activityController.js, campaignController.js, taskController.js, notificationController.js, userController.js, analyticsController.js)
 │   ├── routes/         (authRoutes.js, companyRoutes.js, contactRoutes.js, leadRoutes.js, activityRoutes.js, campaignRoutes.js, taskRoutes.js, notificationRoutes.js, userRoutes.js, analyticsRoutes.js)
-│   ├── middleware/     (errorHandler.js, authMiddleware.js)
-│   ├── services/      (intentScoreService.js, notificationService.js)
+│   ├── middleware/     (errorHandler.js, authMiddleware.js, databaseAvailability.js)
+│   ├── services/      (emailService.js, intentScoreService.js, notificationService.js)
 │   ├── utils/          (generateToken.js, seedAdmin.js, seedDemo.js)
+│   ├── tests/          (API/auth, modules/tasks, and intent-score tests)
 │   ├── app.js
 │   ├── server.js
 │   ├── package.json
@@ -98,7 +99,7 @@ MarketPulse/
 │   │   ├── layouts/ (AppLayout.jsx, AuthLayout.jsx, SalesDataLayout.jsx, CompanyManagementLayout.jsx, ContactManagementLayout.jsx, LeadManagementLayout.jsx, CampaignManagementLayout.jsx, Sidebar.jsx, Topbar.jsx)
 │   │   ├── pages/ (DashboardPage.jsx, CompaniesPage.jsx, CompanyDetailPage.jsx, ContactsPage.jsx, ContactDetailPage.jsx, LeadsPage.jsx, LeadDetailPage.jsx, CampaignsPage.jsx, CampaignDetailPage.jsx, auth/LoginPage.jsx, auth/RegisterPage.jsx, auth/ForgotPasswordPage.jsx, FoundationPage.jsx, ModulePlaceholder.jsx, NotFoundPage.jsx)
 │   │   ├── routes/ (AppRoutes.jsx, navigation.js)
-│   │   ├── services/
+│   │   ├── services/ (api.js, collectionApi.js, socket.js)
 │   │   ├── data/ (dashboardData.js, companiesData.js, contactsData.js, leadsData.js, leadOptions.js, campaignsData.js, campaignOptions.js; clearly illustrative values only)
 │   │   ├── styles/ (tokens.css)
 │   │   └── utils/ (classNames.js, authValidation.js, companyUtils.js, contactUtils.js, leadUtils.js, campaignUtils.js)
@@ -142,8 +143,13 @@ admin, sales_manager, sales_rep, marketing_manager
 - [x] Frontend F09: Campaign management UI and previous-issue recovery (local campaign/account workflows, campaign details, calculated illustrative lead scores, responsive Edge review, lint, and build pass)
 - [x] Milestone 3: Backend setup (database connection and Express entry files created)
 - [x] Milestone 4: Auth & roles (JWT and auth routes implemented)
-- [ ] Milestone 5: Contacts, Leads, Activities, Scoring, Campaigns (implemented; Atlas connection verified, API feature checks pending)
-- [ ] Milestone 6: Dashboard, Tasks, Notifications, Socket.IO (implemented; Atlas connection verified, API feature checks pending)
+- [x] Registration issue: API field mapping is covered by tests; Atlas URI and live API connection now work.
+- [x] Registration verified against Atlas: `/api/health` reported connected; a test `sales_rep` account registered and login succeeded.
+- [x] F10 core implementation: API-backed sales modules, auth, dashboard, Tasks, Analytics, Notifications, and Settings; automated tests added and passing.
+- [x] F10/F11 isolated MongoDB acceptance suite: CRUD persistence, relationships, scoring, task flow, analytics, settings, notifications, and representative role checks.
+- [ ] F11 final acceptance: responsive browser review, production email provider configuration, deployment target smoke test, and release verification.
+- [x] Milestone 5: Contacts, Leads, Activities, Scoring, Campaigns (implemented; API flows and official scoring weights covered by tests)
+- [x] Milestone 6: Dashboard, Tasks, Notifications, Socket.IO (implemented; core controllers and task/notification flows tested)
 - [ ] Milestone 7: Testing & Deployment
 - Documentation restructuring completed.
 
@@ -159,6 +165,7 @@ admin, sales_manager, sales_rep, marketing_manager
 - API errors use centralized JSON handling in `backend/middleware/errorHandler.js`.
 - Public registration always assigns the `sales_rep` role; role changes require admin logic.
 - Protected routes use `Authorization: Bearer <token>` and role checks use `authorize(...roles)`.
+- API health is registered before database availability middleware; database-dependent API routes return HTTP 503 while Mongoose is disconnected or connecting. Mongoose buffering/network failures are mapped to a safe 503 message.
 - VS Code Copilot project-wide guidance lives in `.github/copilot-instructions.md`.
 - Frontend styling uses Tailwind CSS 4 plus shared CSS tokens in `frontend/src/styles/tokens.css`.
 - The MarketPulse icon set uses the shared inline SVG component in `frontend/src/components/Icon.jsx`; no icon package is installed.
@@ -166,7 +173,7 @@ admin, sales_manager, sales_rep, marketing_manager
 - F01 keeps API, auth, and Socket.IO modules dormant; the active workspace shell does not make backend requests.
 - `frontend/src/routes/navigation.js` is the source for sidebar groups and route labels. Add planned pages through `AppRoutes.jsx` and reuse `ModulePlaceholder.jsx` until a page is implemented.
 - `AppLayout.jsx` owns desktop collapse and mobile drawer state; `Sidebar.jsx` renders grouped navigation; `Topbar.jsx` renders breadcrumbs, visual-only search, notifications access, and the preview profile menu.
-- The `/design-system` route preserves the F02 showcase. `/dashboard`, `/companies` and its detail route, `/contacts` and its detail route, and `/leads` and its detail route plus `/campaigns` and its detail route render their F05-F09 illustrative pages. Tasks, analytics, notifications, and settings remain placeholders. Keep preview data labeled and do not add API calls before integration is authorized.
+- The `/design-system` route preserves the F02 showcase. Dashboard, Companies, Contacts, Leads, Campaigns, Tasks, Analytics, Notifications, and Settings use backend APIs. `SalesDataLayout.jsx` owns fetched collection state and API CRUD; never silently fall back to illustrative data on API failure. Topbar global search remains a preview.
 - F02 browser verification was completed with headless Microsoft Edge at 1440px, 900px, and 390px viewport widths. The checks covered no page-level horizontal overflow, sidebar navigation, dropdown and modal keyboard behavior, focus handling, pagination examples, and unknown routes. One duplicate desktop toggle found during review was fixed.
 - Auth screens live in `frontend/src/pages/auth/` and share `AuthLayout.jsx` and `components/auth/PasswordField.jsx`; auth routes are declared before the `AppLayout` route group in `AppRoutes.jsx`.
 - Keep F04 form validation local in `utils/authValidation.js`, associate labels and field errors with their controls, and say clearly that valid submissions do not perform account actions. Do not connect forms to `AuthContext` or Axios until auth integration is authorized and registration field mapping (`name` versus first/last/company) is decided. Never store a password or imply that a reset email was sent in an unconnected preview.
@@ -187,16 +194,19 @@ admin, sales_manager, sales_rep, marketing_manager
 - F08 `/leads` and `/leads/:leadId` use `LeadForm.jsx`, `leadsData.js`, `leadOptions.js`, and `leadUtils.js`. Leads reference shared companies and contacts by stable IDs. Require a contact from the selected company, clear mismatched contact details when the company changes, and show a fallback if a related record is unavailable.
 - `SalesDataLayout.jsx` owns in-memory lead state alongside companies and contacts. Lead CRUD and status history update locally and reset on full reload. Keep sample leads, activity, scores, values, names, and assignments labeled illustrative. Use fixed sample scores only; do not calculate or update scores from frontend activity. Intent-score calculation remains a backend responsibility.
 - F08 browser verification covered invalid and valid lead form submissions, company/contact association, local create/edit/delete/status update/detail history, modal Escape, no API requests, and desktop/tablet/mobile dimensions with contained table scrolling. F01-F07 routes were revisited; `npm run lint` and `npm run build` pass. There is no automated test runner.
-- F09 carry-forward issues: auth integration and registration field mapping remain deferred; password recovery/email delivery remain unimplemented; Tasks, Analytics, Notifications, and Settings are placeholders; automated frontend tests are not configured; Atlas connectivity was verified on 2026-12-05 with Mongoose ping and `/api/health`; feature API checks remain pending. Companies, Contacts, Leads, and Campaigns remain in-memory previews.
+- F09 carry-forward notes are historical. F10 wired authentication, workspace APIs, tasks, analytics, notifications, settings, and added Node built-in test suites for both packages. Production password-reset delivery needs provider configuration. Frontend socket `ws` is held at compatible patched 8.23.x through npm overrides.
 
 ## Known Issues
-- On 2026-12-05, authenticated Mongoose connection, admin ping, and `/api/health` all confirmed Atlas connectivity. Earlier DNS timeout and blocked-loopback reports are historical; feature API checks remain pending.
-- Low / Historical verification issue resolved: a 2026-12-05 Mongoose ping and `/api/health` confirmed Atlas connectivity. Keep individual API feature verification separate.
-- Medium / Deferred: F04 auth forms are presentation and local validation only. Login and registration need API integration; first/last/company UI fields need mapping to the API's `name` field. Backend password recovery and email delivery are not implemented.
-- Medium / Deferred: Tasks, analytics, notifications, and settings remain placeholders. Implement them in their planned phases.
-- Medium / Known frontend limitation: Companies and Contacts changes are in memory and reset on full reload. Company deletion does not cascade to related contacts; decide archive/delete behavior during API integration.
-- Low / Unresolved tooling: No automated frontend test runner is configured. Keep lint/build and manual browser coverage; define automated test tooling in the testing phase.
-- No paused or blocked frontend tasks were identified in the reviewed phase notes. Previous auth limitations remain intentionally deferred, and the earlier Atlas documentation conflict is resolved by the successful connection and health checks recorded on 2026-12-05.
+- On 2026-12-07, the Atlas-generated URI passed a ping and was copied into ignored `backend/.env`; `/api/health` returned HTTP 200 with `database: connected`, and a dummy `sales_rep` registered and logged in through the API. Its generated password is stored only in ignored `backend/.env`. Startup retries transient database connection failures.
+- The opt-in MongoDB integration suite passed against a disposable `marketpulse_f11_test_*` database and confirmed cleanup; standard backend unit/API tests still mock Mongoose. Do not run destructive test flows against the Atlas project database.
+- Production password-reset delivery remains unverified until email-provider configuration is supplied. Development mode exposes a development-only reset URL in the response for local testing.
+- F10 browser verification at 1440px, 900px, and 390px was not available in the current environment; do not claim it was performed. npm lint/build and automated tests are the current verified frontend checks.
+- `backend/tests/mongoAcceptance.test.js` is opt-in and may drop only a database explicitly named `marketpulse_f11_test_*` (maximum 38 bytes) when `MONGODB_TEST_ALLOW_DROP=1`; use a separate test database/user, never the project database. It verifies persistence through an in-process Express server.
+- `npm run test:integration` in `backend/` requires `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, `MONGODB_TEST_ALLOW_DROP=1`, `JWT_SECRET`, and `ACTIVITY_INGESTION_KEY`. Normal `npm test` skips this integration suite unless all safety variables are set.
+- F11 isolated database suite passed 1 test; regular backend tests passed 15 with the opt-in test skipped; frontend tests passed 5; lint/build passed; npm audits reported zero vulnerabilities. Project database checks were read-only.
+- Production deployment requires HTTPS, exact production CORS/FRONTEND_URL, a least-privilege MongoDB user, `VITE_API_URL` at build time, and email-provider configuration before reset delivery can be accepted.
+
+F01-F09 phase notes below this point record their historical state at the end of each phase. For current behavior and integration rules, the F10/F11 notes above take precedence.
 
 ## F09 Recovery Notes
 - Campaign list/detail routes replace the campaign placeholder. Demo campaign and account data use existing campaign schema fields and stable company IDs; all changes reset on reload.

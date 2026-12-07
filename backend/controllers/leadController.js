@@ -131,7 +131,11 @@ const updateLead = async (req, res, next) => {
     await validateRelations(values, req.user);
     const priorAssignee = lead.assignedTo ? String(lead.assignedTo) : null;
     const priorStatus = lead.status;
-    for (const field of fields) if (req.body[field] !== undefined) lead[field] = req.body[field];
+    for (const field of fields) {
+      if (req.body[field] !== undefined) {
+        lead[field] = req.body[field] === '' && ['contactId', 'assignedTo', 'followUpDate'].includes(field) ? undefined : req.body[field];
+      }
+    }
     lead.title = lead.title.trim();
     if (lead.status === 'Converted' && priorStatus !== 'Converted') lead.convertedAt = new Date();
     if (lead.status !== 'Converted') lead.convertedAt = undefined;

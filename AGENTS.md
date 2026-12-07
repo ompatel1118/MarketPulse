@@ -154,7 +154,9 @@ admin, sales_manager, sales_rep, marketing_manager
 - [x] B02 activity ingestion: object-body validation, 16 KiB request cap, 300/IP/minute process-local throttle, and MongoDB transaction for activity/score/optional lead/notification writes. Backend suite 35 passed/1 integration skipped; frontend tests 8 passed. Atlas transaction acceptance remains unverified.
 - [x] B04 focused checks: backend 38 passed/1 guarded Atlas test skipped; API bearer and session-cookie auth, simulated transaction abort/no-publish, activity boundaries, role-permission unit checks, and trusted-proxy tests pass.
 - [ ] B04 live acceptance: dedicated test URI/user, disposable database, and drop opt-in are absent. The attached Atlas account matches the project username/host; full CRUD/persistence, four-role, database-backed Socket.IO, and browser workflows remain unrun.
-- Recommended next milestone: B05 - run guarded Atlas CRUD/role and authenticated browser/API acceptance when separate disposable test credentials exist.
+- [x] B05 prerequisite audit: rechecked shell/backend test settings and attached Atlas metadata without printing secrets; guarded integration test safely skipped.
+- [ ] B05 real Atlas/browser acceptance remains blocked: no dedicated URI, distinct test user, matching disposable DB name, or drop opt-in.
+- Recommended next milestone: B06 - run isolated CRUD/role, transaction, database-backed Socket.IO, and browser acceptance after dedicated disposable credentials are configured.
 - Documentation restructuring completed.
 
 ## Decisions & Conventions
@@ -226,3 +228,7 @@ F01-F09 phase notes below this point record their historical state at the end of
 ## B04 Progress Addendum
 - [x] API bearer-token and session-cookie authentication tests pass; notification-write failure is simulated to confirm the transaction abort path does not publish events.
 - [ ] Real replica-set rollback, Mongo persistence, four-role CRUD, DB-backed Socket.IO, and browser-to-API acceptance remain blocked by the missing dedicated URI/user/database/drop opt-in.
+
+## B05 Progress Addendum
+- [x] Rechecked Atlas test prerequisites without displaying secret values; the provided Atlas URI matches the project username/host and is not an eligible disposable test connection.
+- [ ] Real Atlas persistence/rollback, four-role acceptance, database-backed Socket.IO, and authenticated browser workflows remain unrun until a separate test user/database/drop opt-in is supplied.

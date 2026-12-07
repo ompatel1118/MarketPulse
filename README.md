@@ -445,3 +445,12 @@ F11 remains open because production password-reset delivery, browser responsive 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-07 | Verify B04 auth and transaction failure paths | Confirm session-cookie API access and no post-failure socket publication while recording external database acceptance blockers |
+
+## B05 Real Atlas and E2E Acceptance
+- BLOCKED: shell and `backend/.env` contain no `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, or `MONGODB_TEST_ALLOW_DROP`. The attached Atlas credential matches the project URI's username and host and is not a separate test user; its database name does not match `marketpulse_f11_test_<16 lowercase hex>`. No project database was used.
+- NOT RUN: guarded Atlas CRUD/persistence/relationship and four-role acceptance, actual transaction rollback, DB-backed Socket.IO user lookup/delivery, and authenticated browser workflows across Companies, Contacts, Leads, Campaigns, Tasks, and Notifications. `npm run test:integration` safely skipped the one guarded test because no test settings were present.
+- PASS: backend automated checks 38 passed, 0 failed, 1 guarded integration test skipped; B04 evidence remains for activity boundaries, simulated transaction abort/no-publish, bearer/cookie auth, mocked Socket.IO isolation, role unit checks, and trusted proxies. Frontend tests/lint/build passed in B04; no frontend files changed in B05.
+- BLOCKED: Resend API key, verified sender, production HTTPS frontend URL, and deployment target are absent. npm audits were not run because registry TCP/443 was previously unreachable; that blocker was not retried.
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-07 | Check B05 real integration prerequisites | Avoid project-database writes and document why real Atlas/browser acceptance cannot run yet |

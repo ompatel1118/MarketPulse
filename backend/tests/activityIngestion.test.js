@@ -170,3 +170,102 @@ test('activity, score, optional lead, and high-intent notification writes share 
   assert.equal(published.length, 1);
   assert.equal(published[0].event, 'notification');
 });
+
+test('failed transactional notification write aborts the activity flow without socket publication', async (t) => {
+  process.env.JWT_SECRET = 'test_jwt_secret_for_automated_suite';
+  process.env.ACTIVITY_INGESTION_KEY = 'test_activity_ingestion_key_123';
+  const app = require('../app');
+  const Activity = require('../models/Activity');
+  const Company = require('../models/Company');
+  const Lead = require('../models/Lead');
+  const Notification = require('../models/Notification');
+  const User = require('../models/User');
+  const notificationService = require('../services/notificationService');
+  mongoose.connection.readyState = 1;
+
+  const companyId = new mongoose.Types.ObjectId();
+  const assignedUserId = new mongoose.Types.ObjectId();
+  const transactionWrites = [];
+  let committed = false;
+  let aborted = false;
+  const published = [];
+  const transaction = {
+    async withTransaction(callback) {
+      try {
+        await callback();
+        committed = true;
+      } catch (error) {
+        aborted = true;
+        throw error;
+      }
+    },
+    async endSession() {},
+  };
+  const query = (value) => {
+    const chain = {
+      select() { return chain; },
+      session(session) { assert.equal(session, transaction); return chain; },
+      then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); },
+    };
+    return chain;
+  };
+  notificationService.setNotificationSocket({
+    to(userId) {
+      return { emit(event, payload) { published.push({ userId, event, payload }); } };
+    },
+  });
+  t.after(() => notificationService.setNotificationSocket(null));
+  t.mock.method(mongoose, 'startSession', async () => transaction);
+  t.mock.method(Company, 'findOne', () => query({
+    _id: companyId,
+    name: 'Rollback Fixture',
+    intentScore: 60,
+    assignedTo: assignedUserId,
+    isArchived: false,
+  }));
+  t.mock.method(Activity, 'create', async ([activity], options) => {
+    assert.equal(options.session, transaction);
+    transactionWrites.push('activity');
+    return [{ ...activity, _id: new mongoose.Types.ObjectId() }];
+  });
+  t.mock.method(Company, 'findOneAndUpdate', async (_filter, _update, options) => {
+    assert.equal(options.session, transaction);
+    transactionWrites.push('score');
+    return { _id: companyId, name: 'Rollback Fixture', intentScore: 90, assignedTo: assignedUserId };
+  });
+  t.mock.method(Lead, 'create', async (_leads, options) => {
+    assert.equal(options.session, transaction);
+    transactionWrites.push('lead');
+    return [{ _id: new mongoose.Types.ObjectId() }];
+  });
+  t.mock.method(User, 'find', () => query([]));
+  t.mock.method(User, 'findById', () => query({ _id: assignedUserId, preferences: { inAppNotifications: true } }));
+  t.mock.method(Notification, 'create', async (_notifications, options) => {
+    assert.equal(options.session, transaction);
+    transactionWrites.push('notification');
+    throw new Error('simulated notification persistence failure');
+  });
+
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    mongoose.connection.readyState = 0;
+  });
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/activities`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-activity-key': process.env.ACTIVITY_INGESTION_KEY },
+    body: JSON.stringify({
+      companyId: String(companyId),
+      eventType: 'contact_form_submission',
+      sessionId: 'session-rollback-test',
+      eventKey: 'activity-rollback-test',
+      createLead: true,
+    }),
+  });
+  assert.equal(response.status, 500);
+  assert.deepEqual(transactionWrites, ['activity', 'score', 'lead', 'notification']);
+  assert.equal(committed, false);
+  assert.equal(aborted, true);
+  assert.deepEqual(published, []);
+});

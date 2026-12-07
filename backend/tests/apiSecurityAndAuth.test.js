@@ -204,6 +204,12 @@ test('login, logout tokenVersion invalidation, and protected route checks', asyn
   assert.equal(meRes.status, 200);
   assert.equal(meRes.data.user.email, 'rep@example.com');
 
+  const sessionCookie = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+  assert.match(sessionCookie, /^marketpulse_session=/);
+  const cookieMe = await request('/api/auth/me', { headers: { Cookie: sessionCookie } });
+  assert.equal(cookieMe.status, 200);
+  assert.equal(cookieMe.data.user.email, 'rep@example.com');
+
   const logoutRes = await request('/api/auth/logout', { method: 'POST', token });
   assert.equal(logoutRes.status, 200);
   assert.equal(storedUser.tokenVersion, 1);

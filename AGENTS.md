@@ -83,9 +83,9 @@ MarketPulse/
 │   ├── controllers/    (authController.js, companyController.js, contactController.js, leadController.js, activityController.js, campaignController.js, taskController.js, notificationController.js, userController.js, analyticsController.js)
 │   ├── routes/         (authRoutes.js, companyRoutes.js, contactRoutes.js, leadRoutes.js, activityRoutes.js, campaignRoutes.js, taskRoutes.js, notificationRoutes.js, userRoutes.js, analyticsRoutes.js)
 │   ├── middleware/     (errorHandler.js, authMiddleware.js, activityIngestionGuard.js, databaseAvailability.js)
-│   ├── services/      (emailService.js, intentScoreService.js, notificationService.js)
+│   ├── services/      (emailService.js, intentScoreService.js, notificationService.js, socketServer.js)
 │   ├── utils/          (generateToken.js, seedAdmin.js, seedDemo.js)
-│   ├── tests/          (API/auth, activity-ingestion, modules/tasks, and intent-score tests)
+│   ├── tests/          (API/auth, activity-ingestion, Socket.IO, modules/tasks, intent-score, pagination, rate-limit, email, environment, demo-seed, and Mongo test-guard suites)
 │   ├── app.js
 │   ├── server.js
 │   ├── package.json
@@ -152,7 +152,9 @@ admin, sales_manager, sales_rep, marketing_manager
 - [x] Milestone 6: Dashboard, Tasks, Notifications, Socket.IO (implemented; core controllers and task/notification flows tested)
 - [ ] Milestone 7: Testing & Deployment
 - [x] B02 activity ingestion: object-body validation, 16 KiB request cap, 300/IP/minute process-local throttle, and MongoDB transaction for activity/score/optional lead/notification writes. Backend suite 35 passed/1 integration skipped; frontend tests 8 passed. Atlas transaction acceptance remains unverified.
-- [ ] B03 integration acceptance: run isolated Atlas persistence/four-role tests and authenticated Socket.IO/browser API checks when dedicated disposable test credentials/configuration exist. Carry forward live Resend, npm audit, and authorized deployment blockers.
+- [x] B04 focused checks: backend 38 passed/1 guarded Atlas test skipped; API bearer and session-cookie auth, simulated transaction abort/no-publish, activity boundaries, role-permission unit checks, and trusted-proxy tests pass.
+- [ ] B04 live acceptance: dedicated test URI/user, disposable database, and drop opt-in are absent. The attached Atlas account matches the project username/host; full CRUD/persistence, four-role, database-backed Socket.IO, and browser workflows remain unrun.
+- Recommended next milestone: B05 - run guarded Atlas CRUD/role and authenticated browser/API acceptance when separate disposable test credentials exist.
 - Documentation restructuring completed.
 
 ## Decisions & Conventions
@@ -220,3 +222,7 @@ F01-F09 phase notes below this point record their historical state at the end of
 - [x] Live local Socket.IO auth/room test passes with mocked user lookup; Atlas-backed delivery remains unverified.
 - [ ] Isolated Atlas CRUD/four-role and authenticated browser-to-API acceptance await a dedicated URI, exact `marketpulse_f11_test_<16 lowercase hex>` database, and `MONGODB_TEST_ALLOW_DROP=1`.
 - [ ] Live Resend and authorized deployment checks await provider credentials and a selected hosting target. Fresh npm audits await registry connectivity.
+
+## B04 Progress Addendum
+- [x] API bearer-token and session-cookie authentication tests pass; notification-write failure is simulated to confirm the transaction abort path does not publish events.
+- [ ] Real replica-set rollback, Mongo persistence, four-role CRUD, DB-backed Socket.IO, and browser-to-API acceptance remain blocked by the missing dedicated URI/user/database/drop opt-in.

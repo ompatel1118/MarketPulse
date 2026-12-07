@@ -435,3 +435,13 @@ F11 remains open because production password-reset delivery, browser responsive 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-07 | Verify authenticated Socket.IO notification delivery | Add a live local connection test for session validation, room isolation, and recipient-specific delivery |
+
+## B04 Acceptance Status
+- PASS: backend suite 38 passed, 0 failed, 1 guarded Atlas test skipped; frontend suite 8 passed; lint, build, and `git diff --check` passed.
+- PASS: API bearer-token and session-cookie authentication; existing role-permission unit checks; trusted-proxy safeguards; activity request validation/size/rate boundaries; simulated failed-notification transaction abort with no socket publication.
+- BLOCKED: the attached Atlas URI shares its username and host with the project URI and does not select a disposable `marketpulse_f11_test_<16 lowercase hex>` database. `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, and `MONGODB_TEST_ALLOW_DROP=1` are absent. No project database was used.
+- BLOCKED: real transaction rollback/persistence, full four-role CRUD, database-backed Socket.IO, and authenticated browser workflows across Companies, Contacts, Leads, Campaigns, Tasks, and Notifications need a separate replica-set test account/database.
+- BLOCKED: live Resend needs provider key, verified sender, and production HTTPS frontend URL; deployment needs an authorized target. npm audits were not repeated because registry connectivity was previously unavailable.
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-07 | Verify B04 auth and transaction failure paths | Confirm session-cookie API access and no post-failure socket publication while recording external database acceptance blockers |

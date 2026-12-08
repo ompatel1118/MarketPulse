@@ -163,6 +163,14 @@ test('registration rejects invalid email, short password, and duplicate email', 
   assert.equal(dup.status, 409);
 });
 
+test('auth endpoints reject non-object JSON bodies with a client error', async () => {
+  const nullBody = await request('/api/auth/login', { method: 'POST', body: null });
+  assert.equal(nullBody.status, 400);
+  const arrayBody = await request('/api/auth/login', { method: 'POST', body: [] });
+  assert.equal(arrayBody.status, 400);
+  assert.equal(arrayBody.data.message, 'Request body must be a JSON object');
+});
+
 test('login, logout tokenVersion invalidation, and protected route checks', async (t) => {
   const userId = makeId();
   const passwordHash = await bcrypt.hash('SecretPass1!', 10);
@@ -219,6 +227,9 @@ test('login, logout tokenVersion invalidation, and protected route checks', asyn
 });
 
 test('forgot-password hashes reset token with expiry and reset-password rotates tokenVersion', async (t) => {
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'test';
+  t.after(() => originalNodeEnv === undefined ? delete process.env.NODE_ENV : process.env.NODE_ENV = originalNodeEnv);
   const userId = makeId();
   const userDoc = wrapDoc({
     _id: userId,
@@ -234,7 +245,8 @@ test('forgot-password hashes reset token with expiry and reset-password rotates 
 
   t.mock.method(User, 'findOne', (filter) => {
     if (filter.email === 'reset@example.com') return queryChain(userDoc);
-    if (filter.passwordResetTokenHash && filter.passwordResetTokenHash === userDoc.passwordResetTokenHash) {
+    if (filter.passwordResetTokenHash && filter.passwordResetTokenHash === userDoc.passwordResetTokenHash &&
+      filter.passwordResetExpires?.$gt instanceof Date && userDoc.passwordResetExpires > filter.passwordResetExpires.$gt) {
       return queryChain(userDoc);
     }
     return queryChain(null);
@@ -246,11 +258,21 @@ test('forgot-password hashes reset token with expiry and reset-password rotates 
   });
   assert.equal(forgotRes.status, 200);
   assert.ok(forgotRes.data.developmentResetUrl);
+  assert.equal(forgotRes.data.passwordResetTokenHash, undefined);
   assert.ok(userDoc.passwordResetTokenHash);
   assert.ok(userDoc.passwordResetExpires.getTime() > Date.now());
 
   const tokenParam = new URL(forgotRes.data.developmentResetUrl).searchParams.get('token');
   assert.equal(crypto.createHash('sha256').update(tokenParam).digest('hex'), userDoc.passwordResetTokenHash);
+
+  const validExpiry = userDoc.passwordResetExpires;
+  userDoc.passwordResetExpires = new Date(Date.now() - 1000);
+  const expiredReset = await request('/api/auth/reset-password', {
+    method: 'POST',
+    body: { token: tokenParam, password: 'NewPassword123!' },
+  });
+  assert.equal(expiredReset.status, 400);
+  userDoc.passwordResetExpires = validExpiry;
 
   const badReset = await request('/api/auth/reset-password', {
     method: 'POST',
@@ -266,6 +288,50 @@ test('forgot-password hashes reset token with expiry and reset-password rotates 
   assert.equal(userDoc.passwordResetTokenHash, undefined);
   assert.equal(userDoc.tokenVersion, 3);
   assert.equal(await bcrypt.compare('NewPassword123!', userDoc.password), true);
+
+  const replayRes = await request('/api/auth/reset-password', {
+    method: 'POST',
+    body: { token: tokenParam, password: 'AnotherPassword123!' },
+  });
+  assert.equal(replayRes.status, 400);
+
+  const names = ['NODE_ENV', 'EMAIL_API_KEY', 'EMAIL_FROM', 'EMAIL_API_URL', 'FRONTEND_URL'];
+  const original = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  t.after(() => names.forEach((name) => original[name] === undefined ? delete process.env[name] : process.env[name] = original[name]));
+  Object.assign(process.env, {
+    NODE_ENV: 'production',
+    EMAIL_API_KEY: 'mock-provider-key',
+    EMAIL_FROM: 'MarketPulse <reset@example.test>',
+    FRONTEND_URL: 'https://app.example.test'
+  });
+  const realFetch = global.fetch.bind(global);
+  let providerBody;
+  let providerStatus = 200;
+  const logs = [];
+  t.mock.method(console, 'warn', (...args) => logs.push(args.join(' ')));
+  t.mock.method(console, 'error', (...args) => logs.push(args.join(' ')));
+  t.mock.method(global, 'fetch', async (...args) => {
+    if (String(args[0]).startsWith(baseUrl)) return realFetch(...args);
+    providerBody = JSON.parse(args[1].body);
+    return { ok: providerStatus < 300, status: providerStatus };
+  });
+  const productionForgot = await request('/api/auth/forgot-password', {
+    method: 'POST',
+    body: { email: 'reset@example.com' },
+  });
+  assert.equal(productionForgot.status, 200);
+  assert.equal(productionForgot.data.developmentResetUrl, undefined);
+  assert.match(providerBody.html, /https:\/\/app\.example\.test\/reset-password\?token=/);
+
+  providerStatus = 503;
+  const failedDelivery = await request('/api/auth/forgot-password', {
+    method: 'POST',
+    body: { email: 'reset@example.com' },
+  });
+  assert.equal(failedDelivery.status, 200);
+  assert.equal(failedDelivery.data.developmentResetUrl, undefined);
+  assert.match(logs.join(' '), /provider_error/);
+  assert.doesNotMatch(logs.join(' '), /mock-provider-key|passwordResetTokenHash/);
 });
 
 test('role-based access control enforces permissions across modules', async (t) => {
@@ -311,4 +377,38 @@ test('role-based access control enforces permissions across modules', async (t) 
   const archiveConflict = await request(`/api/companies/${compId}`, { method: 'DELETE', token: signFor('admin') });
   assert.equal(archiveConflict.status, 409);
   assert.match(archiveConflict.data.message, /related record/i);
+});
+
+test('company APIs reject client-controlled intent scores on create and update', async (t) => {
+  const manager = wrapDoc({ _id: makeId(), name: 'Manager', email: 'manager@ex.com', role: 'sales_manager', isActive: true, tokenVersion: 0 });
+  t.mock.method(User, 'findById', () => queryChain(manager));
+  t.mock.method(Company, 'create', async () => assert.fail('invalid score input must not be persisted'));
+  t.mock.method(Company, 'findOneAndUpdate', async () => assert.fail('invalid score input must not be persisted'));
+  const token = jwt.sign({ id: manager._id, tokenVersion: 0 }, process.env.JWT_SECRET);
+
+  const create = await request('/api/companies', {
+    method: 'POST', token, body: { name: 'Score injection', intentScore: 100 }
+  });
+  const update = await request(`/api/companies/${makeId()}`, {
+    method: 'PUT', token, body: { intentScore: 0 }
+  });
+
+  assert.equal(create.status, 400);
+  assert.match(create.data.message, /managed by activity ingestion/i);
+  assert.equal(update.status, 400);
+  assert.match(update.data.message, /managed by activity ingestion/i);
+});
+
+test('login route applies the authentication request limit', async (t) => {
+  t.mock.method(User, 'findOne', () => queryChain(null));
+  let response;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    response = await request('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'unknown@example.com', password: 'incorrect-password' },
+    });
+    if (response.status === 429) break;
+  }
+  assert.equal(response.status, 429);
+  assert.ok(Number(response.headers.get('retry-after')) > 0);
 });

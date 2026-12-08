@@ -80,13 +80,20 @@ const getContacts = async (req, res, next) => {
 const getContactById = async (req, res, next) => {
   try {
     validateObjectId(req.params.id, 'contact id');
-    const contact = await Contact.findById(req.params.id).populate('companyId', 'name industry location isArchived');
+    const contact = await Contact.findById(req.params.id).populate('companyId', 'name industry location isArchived assignedTo');
     if (!contact) throw httpError(404, 'Contact not found');
     if (req.user.role === 'sales_rep' && (!contact.companyId || String(contact.companyId.assignedTo) !== String(req.user._id))) {
       const company = await Company.findOne({ _id: contact.companyId?._id, assignedTo: req.user._id });
       if (!company) throw httpError(403, 'Forbidden');
     }
-    res.status(200).json({ data: contact });
+    const responseContact = typeof contact.toObject === 'function' ? contact.toObject() : { ...contact };
+    if (responseContact.companyId && typeof responseContact.companyId === 'object') {
+      responseContact.companyId = typeof responseContact.companyId.toObject === 'function'
+        ? responseContact.companyId.toObject()
+        : { ...responseContact.companyId };
+      delete responseContact.companyId.assignedTo;
+    }
+    res.status(200).json({ data: responseContact });
   } catch (error) { next(error); }
 };
 

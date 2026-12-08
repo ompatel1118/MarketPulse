@@ -169,6 +169,8 @@ test('GET /api/tasks returns summary counts and enforces query validation', asyn
   const token = jwt.sign({ id: managerId, tokenVersion: 0 }, process.env.JWT_SECRET);
   const badStatus = await request('/api/tasks?status=Unknown', { token });
   assert.equal(badStatus.status, 400);
+  const excessivePage = await request('/api/tasks?page=10002&limit=100', { token });
+  assert.equal(excessivePage.status, 400);
 
   const res = await request('/api/tasks?page=1&limit=8', { token });
   assert.equal(res.status, 200);

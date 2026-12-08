@@ -7,6 +7,7 @@ const Lead = require('../models/Lead');
 const Task = require('../models/Task');
 const CampaignAccount = require('../models/CampaignAccount');
 const { classifyIntent } = require('../services/intentScoreService');
+const getPagination = require('../utils/pagination');
 
 const sizes = ['Small', 'Medium', 'Large'];
 const statuses = ['Active', 'Prospect', 'Inactive', 'Customer'];
@@ -65,15 +66,7 @@ const validateCompanyFields = (body, isUpdate = false) => {
     }
   }
 
-  if (body.intentScore !== undefined) {
-    const intentScore = Number(body.intentScore);
-    if (body.intentScore === null || body.intentScore === '' || Number.isNaN(intentScore)) {
-      throw createHttpError(400, 'Invalid intentScore');
-    }
-    if (intentScore < 0 || intentScore > 100) {
-      throw createHttpError(400, 'intentScore must be between 0 and 100');
-    }
-  }
+  if (body.intentScore !== undefined) throw createHttpError(400, 'intentScore is managed by activity ingestion');
 };
 
 const validateAssignedTo = async (assignedTo) => {
@@ -100,7 +93,6 @@ const companyInput = (body) => {
     'annualRevenue',
     'size',
     'status',
-    'intentScore',
     'assignedTo'
   ];
 
@@ -136,9 +128,7 @@ const createCompany = async (req, res, next) => {
 
 const getCompanies = async (req, res, next) => {
   try {
-    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const requestedLimit = parseInt(req.query.limit, 10) || 10;
-    const limit = Math.min(Math.max(requestedLimit, 1), 100);
+    const { page, limit, skip } = getPagination(req.query);
 
     const filter = { isArchived: false };
     if (req.user.role === 'sales_rep') filter.assignedTo = req.user._id;
@@ -186,7 +176,7 @@ const getCompanies = async (req, res, next) => {
     const [data, total] = await Promise.all([
       Company.find(filter)
         .sort(sort)
-        .skip((page - 1) * limit)
+        .skip(skip)
         .limit(limit),
       Company.countDocuments(filter)
     ]);

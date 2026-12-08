@@ -218,7 +218,7 @@ No deployment or external infrastructure was changed in F11. The repository is p
 5. Check `GET /api/health` for HTTP 200 and `database: connected`, then verify login, cookie behavior, and password-reset delivery on the deployed host.
 6. Run backend/frontend tests and npm audits in CI. Never point destructive tests at the project database.
 
-F11 remains open for live email delivery and deployment smoke testing. The 2026-12-08 final acceptance run verified API CRUD and persistence against the isolated `marketpulse_crud_test` database; backend mock tests remain a separate regression layer.
+F11 remains open for live email delivery and staging smoke testing. Authenticated browser workflows have since been verified against the isolated `marketpulse_crud_test` database; backend mock tests remain a separate regression layer.
 
 ## Final Acceptance Evidence (2026-12-08)
 
@@ -228,10 +228,14 @@ F11 remains open for live email delivery and deployment smoke testing. The 2026-
 - Cleanup removed only the run's tracked test IDs; exact-ID verification passed. No database, collection, or unrelated record was dropped or reset.
 - Live Socket.IO verification passed database-backed user authentication, per-user room isolation, token-version revocation disconnect, and rejection of a revoked token. The two temporary users were deleted by exact ID.
 - The notification compound index `{ userId: 1, createdAt: -1 }` exists. Read-only `explain('executionStats')` ran for notification list, due-task range, and reminder dedupe-key queries. The isolated database was empty after cleanup: each plan returned 0 documents and examined 0 keys/documents. Ten notification-list queries measured 12.435–15.717 ms, median 13.853 ms (client-observed wall time, not server execution time). B07's 501-task mock benchmark recorded 3 Task queries, 6 notification-key lookups, 502 recipient lookups/creates, and 0 normal-path `findOne` reads; those counts are not comparable latency measurements.
-- Backend tests: 41 passed, 0 failed; 61 backend JavaScript files passed `node --check`. Frontend tests: 19 passed, 0 failed; `npm.cmd run lint` and `npm.cmd run build` passed. Backend and frontend npm audits both reported 0 vulnerabilities.
+- Backend tests: 41 passed, 0 failed; 61 backend JavaScript files passed `node --check`. Frontend tests: 19 passed, 0 failed; `npm.cmd run lint` and `npm.cmd run build` passed. The last backend and frontend npm audits ran on 2026-12-07 and reported 0 vulnerabilities; they were not rerun in this restricted-network session.
 - Safe startup was checked with a deliberately unreachable local MongoDB endpoint: startup exited 1 with `ECONNREFUSED`, and port 55127 remained closed. No listener was opened before database connection success.
-- Authenticated full browser workflows were not run: Chrome and Edge binaries are installed, but no browser automation package or connected browser-control tool is available. Existing jsdom component tests are not browser/API acceptance. Staging was not run because no staging URL/workflow was configured. Live email delivery was not run because the environment has no Resend API key, sender, HTTPS frontend URL, or designated test recipient.
-- No application code changes were made during final acceptance. This section records observed evidence, not a production deployment sign-off. MarketPulse is **not fully accepted** until the remaining browser, email, and staging checks are completed.
+- On 2026-12-08, Chrome 158 was started with a local DevTools Protocol endpoint. The Admin, Sales Manager, Sales Representative, and Marketing Manager signed in through the browser. Contacts and leads completed create/list/update/delete flows; campaigns completed create/read/update/archive; tasks completed create/read/update/delete. The task list displayed its company, contact, lead, and campaign relationships. The Sales Representative had no campaign management controls and a protected campaign-create request returned 403.
+- The same browser run injected a temporary DevTools-only HTTP 503 for `GET /api/companies`, displayed the Companies error state, removed the interception, and clicked Retry. The real request returned 200 and `/api/health` reported the database connected. This proves UI recovery, not a backend-generated 503. No genuine backend 503 occurred during the run; its prior cause remains unknown. The database availability middleware returns 503 when Mongoose is not connected, but historical logs are unavailable to establish whether that condition caused the earlier response.
+- Browser test records and accounts were removed from `marketpulse_crud_test` by exact IDs. Final counts were zero for users, companies, contacts, leads, campaigns, tasks, and campaign accounts; the three pre-existing notifications were preserved.
+- Backend tests: 41 passed. Frontend tests: 19 passed. Frontend lint and production build passed. These regressions supplement, but do not replace, the browser and live database evidence above.
+- Live email delivery remains unverified: `EMAIL_API_KEY`, `EMAIL_FROM`, and `FRONTEND_URL` are absent. It also requires a provider-verified sender and an explicitly designated test recipient. Staging remains unverified because no staging URL, hosting workflow, or access configuration exists. npm audit could not be rerun because outbound access to `registry.npmjs.org` is unavailable; the prior 2026-12-07 audits reported zero vulnerabilities.
+- No application code changed during this acceptance. MarketPulse is **not fully accepted** until live test-recipient email delivery and staging smoke testing are verified; the cause of the earlier real 503 also remains unconfirmed.
 
 ## Authentication API
 
@@ -376,6 +380,7 @@ The earlier Fast Refresh lint warning and Recharts chunk-size warning were fixed
 ## Changelog
 | Date | Change | Reason |
 |---|---|---|
+| 2026-12-08 | Complete authenticated browser CRUD and Retry verification | Record role-based Chrome workflows and isolated database cleanup; distinguish the injected UI 503 from the still-unexplained historical backend response |
 | 2026-12-08 | Review existing CRUD routes and safe acceptance prerequisites | Record supported operations and authorization while preventing writes to the application database |
 | 2026-12-08 | Diagnose MongoDB network access in and outside the sandbox | Prove the prior SRV/TCP failure was sandbox policy; verify Atlas with a read-only ping and app health request |
 | 2026-12-08 | Verify isolated MongoDB CRUD, Socket.IO and query plans | Exercise existing routes against `marketpulse_crud_test`, verify exact-ID cleanup, transaction rollback and live query evidence |

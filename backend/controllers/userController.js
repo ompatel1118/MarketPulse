@@ -3,6 +3,7 @@ const User = require('../models/User');
 const httpError = require('../utils/httpError');
 const validateObjectId = require('../utils/validateObjectId');
 const getPagination = require('../utils/pagination');
+const { disconnectUserSockets } = require('../services/socketServer');
 
 const roles = ['admin', 'sales_manager', 'sales_rep', 'marketing_manager'];
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -107,6 +108,7 @@ const updateUser = async (req, res, next) => {
     }
     const user = await User.findByIdAndUpdate(req.params.id, updateOps, { returnDocument: 'after', runValidators: true }).select('-password');
     if (!user) throw httpError(404, 'User not found');
+    if (updateOps.$inc?.tokenVersion) disconnectUserSockets(user._id);
     res.status(200).json({ data: user });
   } catch (error) { next(error); }
 };

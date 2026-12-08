@@ -5,11 +5,9 @@ const generateToken = require('../utils/generateToken');
 const httpError = require('../utils/httpError');
 const { clearSessionCookie, setSessionCookie } = require('../utils/authSession');
 const { sendPasswordResetEmail } = require('../services/emailService');
+const { disconnectUserSockets } = require('../services/socketServer');
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const resetWindowMs = 15 * 60 * 1000;
-const resetRequestLimit = 5;
-const resetRequests = new Map();
 
 const userResponse = (user) => {
   const response = user.toObject();
@@ -79,6 +77,7 @@ const login = async (req, res, next) => {
 const logout = async (req, res, next) => {
   try {
     await User.updateOne({ _id: req.user._id }, { $inc: { tokenVersion: 1 } });
+    disconnectUserSockets(req.user._id);
     clearSessionCookie(res);
     res.status(200).json({ message: 'Signed out successfully' });
   } catch (error) { next(error); }
@@ -114,6 +113,7 @@ const changePassword = async (req, res, next) => {
     user.password = await bcrypt.hash(newPassword, 12);
     user.tokenVersion += 1;
     await user.save();
+    disconnectUserSockets(user._id);
     issueSession(res, user);
     res.status(200).json({ message: 'Password changed successfully', user: userResponse(user) });
   } catch (error) { next(error); }
@@ -123,17 +123,6 @@ const forgotPassword = async (req, res, next) => {
   try {
     validateEmail(req.body.email);
     const now = Date.now();
-    for (const [key, times] of resetRequests.entries()) {
-      const fresh = times.filter((time) => now - time < resetWindowMs);
-      if (fresh.length) resetRequests.set(key, fresh);
-      else resetRequests.delete(key);
-    }
-    const clientKey = req.ip || req.socket.remoteAddress || 'unknown';
-    const attempts = resetRequests.get(clientKey) || [];
-    if (attempts.length >= resetRequestLimit) throw httpError(429, 'Please wait before requesting another password reset');
-    attempts.push(now);
-    resetRequests.set(clientKey, attempts);
-
     const user = await User.findOne({ email: req.body.email.trim().toLowerCase() }).select('+passwordResetTokenHash +passwordResetExpires');
     let developmentResetUrl;
     if (user && user.isActive) {
@@ -169,6 +158,7 @@ const resetPassword = async (req, res, next) => {
     user.passwordResetExpires = undefined;
     user.tokenVersion += 1;
     await user.save();
+    disconnectUserSockets(user._id);
     res.status(200).json({ message: 'Password has been reset. Sign in with your new password.' });
   } catch (error) { next(error); }
 };

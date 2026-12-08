@@ -537,3 +537,16 @@ F11 remains open because production password-reset delivery, browser responsive 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-08 | Close B12 code review and preserve reminder deduplication across key-format rollout | Fix the verified legacy-key compatibility gap and record live Atlas checks as blocked by missing isolated credentials |
+
+## B12 Final Performance Verification Checkpoint
+- PASS: reminder matching remains bounded to 500 tasks and at most 1,500 candidate keys per batch (exact key plus two legacy date keys).
+- PASS: one prerequisite-presence check found `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, `MONGODB_TEST_ALLOW_DROP=1`, and `ACTIVITY_INGESTION_KEY` missing from the shell and `backend/.env`; `JWT_SECRET` is present only in local `backend/.env`. No MongoDB connection or destructive action was attempted.
+- PASS: final readiness review confirmed the B11 clean-checkout guard dependency is tracked. The notification schema declares `{ userId: 1, createdAt: -1 }`; this is code-level evidence only.
+- PASS: fixed a rollout deduplication gap. Reminder lookup now recognizes the legacy date-only key for records created within the prior 24 hours, while new reminders keep their exact due-date key. A regression verifies recent legacy records suppress duplicates and stale legacy records do not.
+- PASS: focused notification and prerequisite guard tests passed 5/5. Full backend suite passed 43, failed 0, with 1 guarded MongoDB integration test skipped. `git diff --check` passed (see B12 final verification).
+- BLOCKED: live index details, notification-list/reminder `explain()` plans, actual query/reminder timings, transaction persistence, and comparison to B07 mock counts. No live performance result or speedup is claimed. B07's mock call counts remain 3 task queries, 6 batched notification-key queries, 502 recipient lookups/creates, and 0 normal-path `findOne` reads for the 501-task/three-run scenario; these are not timings.
+- BLOCKED: external release checks remain dependent on an authorized disposable Atlas configuration, Resend API key/verified sender/HTTPS frontend URL, npm registry access for fresh audits, and an authorized deployment target. Do not retry absent prerequisites or use the project database.
+- Code-level performance review and regression coverage are complete for the reviewed implementation. Live Atlas verification remains an external requirement; keep B01�B05 parked and do not create another milestone solely to carry this blocker.
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-08 | Close B12 code review and preserve reminder deduplication across key-format rollout | Fix the verified legacy-key compatibility gap and record live Atlas checks as blocked by missing isolated credentials |

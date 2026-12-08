@@ -275,3 +275,12 @@ F01-F09 phase notes below this point record their historical state at the end of
 - [ ] Live Atlas checks remain blocked: `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, `MONGODB_TEST_ALLOW_DROP=1`, and `ACTIVITY_INGESTION_KEY` are absent; `JWT_SECRET` is present only in local `backend/.env`. No DB connection was made.
 - [ ] Live index verification, `explain()` plans, measured timings and B07 comparison remain unverified. Schema declaration and mock call counts do not establish live MongoDB performance.
 - External requirements: dedicated disposable Atlas test user/database and opt-in; Resend key, verified sender, and production HTTPS frontend URL; npm registry access for fresh audits; and an authorized deployment target. Keep B01�B05 parked; no additional milestone is needed solely to carry these blockers.
+
+## B12 Progress Addendum
+- [x] Reminder matching remains bounded to 500 tasks and at most 1,500 candidate keys per batch (exact key plus two legacy date keys).
+- [x] Reviewed notification batching, schema index declaration, regression coverage, integration guard and clean-checkout dependency. Tracked `backend/config/mongoTestConfig.js` is present in the B11 commit.
+- [x] Fixed legacy reminder deduplication compatibility: recent date-only keys from the earlier reminder format are recognized for 24 hours; new keys continue to include the exact due timestamp. Tests cover recent and stale legacy records.
+- [x] Focused notification/guard tests: 5 passed. Full backend suite: 43 passed, 0 failed, 1 guarded Atlas test skipped. `git diff --check` passed.
+- [ ] Live Atlas checks remain blocked: `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, `MONGODB_TEST_ALLOW_DROP=1`, and `ACTIVITY_INGESTION_KEY` are absent; `JWT_SECRET` is present only in local `backend/.env`. No DB connection was made.
+- [ ] Live index verification, `explain()` plans, measured timings and B07 comparison remain unverified. Schema declaration and mock call counts do not establish live MongoDB performance.
+- External requirements: dedicated disposable Atlas test user/database and opt-in; Resend key, verified sender, and production HTTPS frontend URL; npm registry access for fresh audits; and an authorized deployment target. Keep B01�B05 parked; no additional milestone is needed solely to carry these blockers.

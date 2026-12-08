@@ -124,7 +124,7 @@ admin, sales_manager, sales_rep, marketing_manager
 - [x] Notification compound index exists. Read-only explains ran for notification list, reminder task range, and reminder dedupe reads. The cleaned isolated database had no matching records; each explain returned/examined zero documents. Ten list reads measured 12.435–15.717 ms client wall time (median 13.853 ms). B07's 501-task benchmark is mock call counts only (3 task queries, 6 key lookups, 502 recipient lookups/creates, no normal-path `findOne`); there is no latency comparison.
 - [x] Backend regression: 41 passed; 61 backend JavaScript files passed syntax checks. Frontend: 19 tests passed; lint and production build passed. Backend and frontend npm audits both reported zero vulnerabilities.
 - [x] Simulated unreachable local MongoDB startup exited 1 with `ECONNREFUSED`; port 55127 remained closed.
-- [ ] Authenticated browser journeys were not run because browser automation tools were unavailable. Live email is blocked by absent Resend key, verified sender, HTTPS frontend URL, and designated test recipient. Staging smoke test is blocked because no staging URL/workflow is configured.
+- [ ] Authenticated browser journeys were not run: Chrome/Edge are installed, but no browser automation package or connected browser-control tool is available. Live email is blocked by absent Resend key, verified sender, HTTPS frontend URL, and designated test recipient. Staging smoke test is blocked because no staging URL/workflow is configured.
 
 ## Decisions & Conventions
 - Backend uses CommonJS. `backend/app.js` owns the sole server-process `mongoose.connect()` call and reads `MONGODB_URI`; do not add a connection manager or test-only database framework.

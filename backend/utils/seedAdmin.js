@@ -40,7 +40,8 @@ const seedAdmin = async () => {
       console.log(`Admin account created: ${normalizedEmail}`);
     }
   } catch (error) {
-    console.error(error);
+    console.error(`Admin seeding failed (${error.name || 'Error'})`);
+    process.exitCode = 1;
   } finally {
     await mongoose.disconnect();
   }

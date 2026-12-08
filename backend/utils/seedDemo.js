@@ -8,11 +8,12 @@ const Company = require('../models/Company');
 const Contact = require('../models/Contact');
 const Lead = require('../models/Lead');
 const Activity = require('../models/Activity');
+const { getDemoSeedPassword } = require('../config/demoSeedConfig');
 
 const seedDemo = async () => {
   try {
+    const password = getDemoSeedPassword();
     await connectDB();
-    const password = process.env.DEMO_PASSWORD || 'DemoPassword123!';
     const hashedPassword = await bcrypt.hash(password, 10);
     const roleUsers = {};
 
@@ -96,10 +97,12 @@ const seedDemo = async () => {
 
     console.log('Demo data seeded');
   } catch (error) {
-    console.error(error);
+    console.error(`Demo seeding failed (${error.name || 'Error'})`);
+    process.exitCode = 1;
   } finally {
     await mongoose.disconnect();
   }
 } 
 
-seedDemo();
+if (require.main === module) seedDemo();
+module.exports = seedDemo;

@@ -8,6 +8,7 @@ const { setNotificationSocket, startTaskDueCheck } = require('./services/notific
 const configureSocketAuthentication = require('./services/socketServer');
 
 const PORT = process.env.PORT || 5000;
+const validateProductionEnvironment = require('./config/validateProductionEnvironment');
 
 const connectDatabaseWithRetry = async () => {
   let delayMs = 2000;
@@ -28,6 +29,7 @@ const connectDatabaseWithRetry = async () => {
 };
 
 const startServer = async () => {
+  if (process.env.NODE_ENV === 'production') validateProductionEnvironment();
   void connectDatabaseWithRetry();
 
   const httpServer = http.createServer(app);

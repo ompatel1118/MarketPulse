@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
-import { EmptyState, ErrorState, LoadingState, PageHeader, Select } from '../components/UI'
+import { Button, EmptyState, ErrorState, LoadingState, PageHeader, Select } from '../components/UI'
 import MetricCard from '../components/dashboard/MetricCard'
 import HighIntentCompanies from '../components/dashboard/HighIntentCompanies'
 import RecentActivity from '../components/dashboard/RecentActivity'
@@ -16,6 +16,7 @@ export default function DashboardPage() {
   const [dashboard, setDashboard] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -24,17 +25,20 @@ export default function DashboardPage() {
       api.get('/api/analytics/dashboard', { signal: controller.signal }),
     ])
       .then(([overviewRes, dashRes]) => {
+        if (controller.signal.aborted) return
         setOverview(overviewRes.data)
         setDashboard(dashRes.data)
       })
       .catch((e) => {
         if (!['CanceledError', 'AbortError'].includes(e.name)) {
+          setOverview(null)
+          setDashboard(null)
           setError(e.response?.data?.message || 'Dashboard could not be loaded.')
         }
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [days])
+  }, [days, reload])
 
   const metrics = overview?.metrics
   const cards = metrics ? [
@@ -65,7 +69,12 @@ export default function DashboardPage() {
         }
       />
 
-      {error && <ErrorState title="Dashboard unavailable">{error}</ErrorState>}
+      {error && (
+        <ErrorState title="Dashboard unavailable">
+          {error}
+          <Button variant="secondary" onClick={() => { setLoading(true); setError(''); setReload((value) => value + 1) }}>Retry</Button>
+        </ErrorState>
+      )}
 
       {loading ? (
         <LoadingState label="Loading workspace metrics" />

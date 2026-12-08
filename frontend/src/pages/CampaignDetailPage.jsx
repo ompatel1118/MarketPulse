@@ -31,22 +31,36 @@ export default function CampaignDetailPage() {
   const [isEditing, setIsEditing] = useState(false)
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
   const [launching, setLaunching] = useState(false)
-  const [analytics, setAnalytics] = useState(null)
+  const [analyticsState, setAnalyticsState] = useState({ campaignId: null, data: null, error: '', loading: false })
+  const [analyticsReload, setAnalyticsReload] = useState(0)
   const [toast, setToast] = useState(null)
   const toastTimer = useRef(null)
   const [accountStatusMessage, setAccountStatusMessage] = useState('')
+  const currentCampaignId = campaign?.id
   const accounts = campaignAccounts.filter((account) => account.campaignId === campaignId)
   const accountCount = campaign ? getCampaignAccountCount(campaign.id, campaignAccounts, companies) : 0
   const contactCount = campaign ? getCampaignContactCount(campaign.id, campaignAccounts, contacts) : 0
 
   useEffect(() => {
-    if (!campaign) return undefined
+    if (!currentCampaignId) return undefined
     const controller = new AbortController()
-    api.get(`/api/campaigns/${campaign.id}/analytics`, { signal: controller.signal })
-      .then(({ data }) => setAnalytics(data))
-      .catch(() => {})
+    api.get(`/api/campaigns/${currentCampaignId}/analytics`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setAnalyticsState({ campaignId: currentCampaignId, data, error: '', loading: false })
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted && error.name !== 'CanceledError' && error.name !== 'AbortError') setAnalyticsState({ campaignId: currentCampaignId, data: null, error: error.response?.data?.message || 'Campaign metrics could not be loaded.', loading: false })
+      })
     return () => controller.abort()
-  }, [campaign])
+  }, [currentCampaignId, analyticsReload])
+
+  const analytics = analyticsState.campaignId === currentCampaignId ? analyticsState.data : null
+  const analyticsError = analyticsState.campaignId === currentCampaignId ? analyticsState.error : ''
+  const analyticsLoading = Boolean(currentCampaignId) && (analyticsState.campaignId !== currentCampaignId || analyticsState.loading)
+  const retryAnalytics = () => {
+    setAnalyticsState({ campaignId: currentCampaignId, data: null, error: '', loading: true })
+    setAnalyticsReload((value) => value + 1)
+  }
 
   const notify = (message, tone = 'success') => {
     window.clearTimeout(toastTimer.current)
@@ -146,6 +160,8 @@ export default function CampaignDetailPage() {
             <article><span>Account conversion rate</span><strong>{analytics.conversionRate ?? 0}%</strong></article>
           </>
         )}
+        {analyticsError && <div className="auth-notice" role="alert"><span>{analyticsError}</span><Button variant="secondary" onClick={retryAnalytics}>Retry metrics</Button></div>}
+        {analyticsLoading && <p className="field-hint" role="status">Loading campaign metrics</p>}
       </section>
 
       <section className="company-detail-panel campaign-overview-panel" aria-labelledby="campaign-overview-title">

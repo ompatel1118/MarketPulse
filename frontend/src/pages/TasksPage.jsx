@@ -39,6 +39,9 @@ export default function TasksPage() {
   const [tasks, setTasks] = useState([])
   const [summary, setSummary] = useState({ total: 0, pending: 0, inProgress: 0, completed: 0, open: 0, overdue: 0 })
   const [refs, setRefs] = useState({ users: [], companies: [], contacts: [], leads: [], campaigns: [] })
+  const [refsLoading, setRefsLoading] = useState(true)
+  const [refsError, setRefsError] = useState('')
+  const [refsReload, setRefsReload] = useState(0)
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebounce(search, 250)
   const [status, setStatus] = useState('')
@@ -75,6 +78,7 @@ export default function TasksPage() {
       fetchAllRecords('/api/leads', {}, controller.signal),
       fetchAllRecords('/api/campaigns', {}, controller.signal),
     ]).then(([users, companies, contacts, leads, campaigns]) => {
+      if (controller.signal.aborted) return
       setRefs({
         users: users.map((x) => ({ ...x, id: idOf(x) })),
         companies: companies.map((x) => ({ ...x, id: idOf(x) })),
@@ -82,12 +86,18 @@ export default function TasksPage() {
         leads: leads.map((x) => ({ ...x, id: idOf(x), name: x.title, companyId: idOf(x.companyId) })),
         campaigns: campaigns.map((x) => ({ ...x, id: idOf(x), targetCompanyIds: (x.targetCompanyIds || []).map(idOf) })),
       })
-    }).catch(() => {})
+    }).catch((error) => {
+      if (error.name !== 'CanceledError') setRefsError(error.response?.data?.message || 'Task form options could not be loaded.')
+    }).finally(() => {
+      if (!controller.signal.aborted) setRefsLoading(false)
+    })
     return () => controller.abort()
-  }, [])
+  }, [refsReload])
 
   const load = useCallback(async (signal) => {
+    if (signal.aborted) return
     setError('')
+    setLoading(true)
     const [sortBy, order] = sort.split(':')
     try {
       const { data } = await api.get('/api/tasks', {
@@ -104,6 +114,7 @@ export default function TasksPage() {
         },
         signal,
       })
+      if (signal.aborted) return
       setTasks(data.data || [])
       setTotal(data.total || 0)
       setTotalPages(Math.max(1, data.totalPages || 1))
@@ -113,7 +124,7 @@ export default function TasksPage() {
         setError(e.response?.data?.message || 'Tasks could not be loaded.')
       }
     } finally {
-      setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
   }, [page, status, priority, overdueOnly, assignedTo, debouncedSearch, sort])
 
@@ -251,7 +262,7 @@ export default function TasksPage() {
         return (
           <div className="company-row-actions" role="group" aria-label={`Actions for ${task.title}`}>
             <Link className="button button-quiet button-small" to={`/tasks/${task._id}`}>View</Link>
-            {canEdit && <Button variant="secondary" className="button-small" onClick={() => setEditing(task)}>Edit</Button>}
+            {canEdit && <Button variant="secondary" className="button-small" disabled={refsLoading || Boolean(refsError)} onClick={() => setEditing(task)}>Edit</Button>}
             {isManager && <Button variant="danger" className="button-small" onClick={() => setTaskToDelete(task)}>Delete</Button>}
           </div>
         )
@@ -268,18 +279,18 @@ export default function TasksPage() {
         eyebrow="Sales · Follow-up"
         title="Tasks"
         description="Assign, schedule, and complete follow-up tasks linked to companies, contacts, leads, and campaigns."
-        actions={<Button onClick={() => setEditing({})}><span aria-hidden="true">+</span> Create task</Button>}
+        actions={<Button onClick={() => setEditing({})} disabled={refsLoading || Boolean(refsError)}><span aria-hidden="true">+</span> Create task</Button>}
       />
 
       {toast && <div className="companies-toast"><Toast message={toast.message} tone={toast.tone} /></div>}
 
-      <section className="campaign-summary-grid" aria-label="Task summary">
+      {!loading && !error && <section className="campaign-summary-grid" aria-label="Task summary">
         <SummaryCard label="Total Tasks" value={summary.total} description="All assigned work" icon="check" tone="blue" />
         <SummaryCard label="Pending" value={summary.pending} description="Waiting to start" icon="target" tone="navy" />
         <SummaryCard label="In Progress" value={summary.inProgress} description="Actively underway" icon="chart" tone="blue" />
         <SummaryCard label="Overdue" value={summary.overdue} description="Past due & open" icon="bell" tone="amber" />
         <SummaryCard label="Completed" value={summary.completed} description="Finished tasks" icon="check" tone="green" />
-      </section>
+      </section>}
 
       <section className="company-list-panel" aria-labelledby="task-list-title">
         <header className="company-list-heading">
@@ -287,7 +298,7 @@ export default function TasksPage() {
             <h2 id="task-list-title">Task queue</h2>
             <p>Filter by status, priority, overdue state, or assignee.</p>
           </div>
-          <Badge tone="neutral">{total} {total === 1 ? 'task' : 'tasks'}</Badge>
+          {!loading && !error && <Badge tone="neutral">{total} {total === 1 ? 'task' : 'tasks'}</Badge>}
         </header>
 
         <div className="tasks-filter-bar">
@@ -326,10 +337,10 @@ export default function TasksPage() {
           <Button variant="secondary" className="company-reset-button" onClick={resetFilters} disabled={!filtersActive}>Reset</Button>
         </div>
 
-        <div className="company-results-caption" aria-live="polite">
+        {!error && <div className="company-results-caption" aria-live="polite">
           <span>Showing {startItem}–{endItem} of {total} tasks</span>
           <span>Overdue tasks are flagged automatically when past due</span>
-        </div>
+        </div>}
 
         {error && (
           <ErrorState title="Tasks unavailable">
@@ -338,7 +349,14 @@ export default function TasksPage() {
           </ErrorState>
         )}
 
-        {loading ? (
+        {refsError && (
+          <ErrorState title="Task form options unavailable">
+            {refsError}
+            <Button variant="secondary" onClick={() => { setRefsError(''); setRefsLoading(true); setRefsReload((value) => value + 1) }}>Retry options</Button>
+          </ErrorState>
+        )}
+
+        {!error && (loading ? (
           <LoadingState label="Loading tasks" />
         ) : (
           <div className="campaign-table-wrap">
@@ -349,9 +367,9 @@ export default function TasksPage() {
               emptyMessage="No tasks match these filters. Create a task or reset your filters."
             />
           </div>
-        )}
+        ))}
 
-        <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+        {!error && <Pagination page={page} totalPages={totalPages} onChange={setPage} />}
       </section>
 
       <Modal open={Boolean(editing)} title={editing?._id ? 'Edit task' : 'Create task'} onClose={() => !saving && setEditing(null)}>

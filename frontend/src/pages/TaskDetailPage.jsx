@@ -21,6 +21,10 @@ export default function TaskDetailPage() {
   const currentUserId = idOf(user)
   const [task, setTask] = useState(null)
   const [refs, setRefs] = useState({ users: [], companies: [], contacts: [], leads: [], campaigns: [] })
+  const [refsLoading, setRefsLoading] = useState(true)
+  const [refsError, setRefsError] = useState('')
+  const [refsReload, setRefsReload] = useState(0)
+  const [taskReload, setTaskReload] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [isEditing, setIsEditing] = useState(false)
@@ -37,20 +41,29 @@ export default function TaskDetailPage() {
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
   const loadTask = useCallback(async (signal) => {
+    if (signal.aborted) return
     setError('')
+    setLoading(true)
+    setTask(null)
     try {
       const { data } = await api.get(`/api/tasks/${taskId}`, { signal })
+      if (signal.aborted) return
       setTask(data.data)
     } catch (e) {
       if (e.name !== 'CanceledError') setError(e.response?.data?.message || 'Task could not be loaded.')
     } finally {
-      setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
   }, [taskId])
 
   useEffect(() => {
     const controller = new AbortController()
     Promise.resolve().then(() => loadTask(controller.signal))
+    return () => controller.abort()
+  }, [loadTask, taskReload])
+
+  useEffect(() => {
+    const controller = new AbortController()
     Promise.all([
       api.get('/api/users/assignable', { signal: controller.signal }).then(({ data }) => data.data || []),
       fetchAllRecords('/api/companies', {}, controller.signal),
@@ -58,6 +71,7 @@ export default function TaskDetailPage() {
       fetchAllRecords('/api/leads', {}, controller.signal),
       fetchAllRecords('/api/campaigns', {}, controller.signal),
     ]).then(([users, companies, contacts, leads, campaigns]) => {
+      if (controller.signal.aborted) return
       setRefs({
         users: users.map((x) => ({ ...x, id: idOf(x) })),
         companies: companies.map((x) => ({ ...x, id: idOf(x) })),
@@ -65,9 +79,13 @@ export default function TaskDetailPage() {
         leads: leads.map((x) => ({ ...x, id: idOf(x), name: x.title, companyId: idOf(x.companyId) })),
         campaigns: campaigns.map((x) => ({ ...x, id: idOf(x), targetCompanyIds: (x.targetCompanyIds || []).map(idOf) })),
       })
-    }).catch(() => {})
+    }).catch((error) => {
+      if (error.name !== 'CanceledError') setRefsError(error.response?.data?.message || 'Task form options could not be loaded.')
+    }).finally(() => {
+      if (!controller.signal.aborted) setRefsLoading(false)
+    })
     return () => controller.abort()
-  }, [loadTask])
+  }, [refsReload])
 
   const saveEdit = async (payload) => {
     try {
@@ -106,7 +124,10 @@ export default function TaskDetailPage() {
     return (
       <div className="campaign-detail-page">
         <PageHeader eyebrow="Sales · Tasks" title="Task unavailable" description="This task could not be found." actions={<Link className="button button-secondary" to="/tasks">Back to tasks</Link>} />
-        <ErrorState title="Task unavailable">{error || 'Task not found.'}</ErrorState>
+        <ErrorState title="Task unavailable">
+          {error || 'Task not found.'}
+          <Button variant="secondary" onClick={() => { setError(''); setLoading(true); setTaskReload((value) => value + 1) }}>Retry</Button>
+        </ErrorState>
       </div>
     )
   }
@@ -132,13 +153,14 @@ export default function TaskDetailPage() {
             {canEdit && task.status !== 'Completed' && (
               <Button variant="secondary" onClick={markComplete}>Mark complete</Button>
             )}
-            {canEdit && <Button variant="secondary" onClick={() => setIsEditing(true)}>Edit</Button>}
+            {canEdit && <Button variant="secondary" disabled={refsLoading || Boolean(refsError)} onClick={() => setIsEditing(true)}>Edit</Button>}
             {isManager && <Button variant="danger" onClick={() => setIsDeleteOpen(true)}>Delete</Button>}
           </div>
         }
       />
 
       {toast && <div className="companies-toast"><Toast message={toast.message} tone={toast.tone} /></div>}
+      {refsError && <ErrorState title="Task form options unavailable">{refsError}<Button variant="secondary" onClick={() => { setRefsError(''); setRefsLoading(true); setRefsReload((value) => value + 1) }}>Retry options</Button></ErrorState>}
 
       <section className="company-detail-panel" aria-labelledby="task-overview-title">
         <div className="company-detail-panel-heading">

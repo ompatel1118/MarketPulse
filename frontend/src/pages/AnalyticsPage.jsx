@@ -19,20 +19,25 @@ export default function AnalyticsPage() {
   const [reload, setReload] = useState(0)
 
   const loadAnalytics = useCallback(async (signal) => {
+    if (signal.aborted) return
     setError('')
+    setLoading(true)
     try {
       const [overviewRes, dashRes] = await Promise.all([
         api.get('/api/analytics/overview', { params: { days }, signal }),
         api.get('/api/analytics/dashboard', { signal }),
       ])
+      if (signal.aborted) return
       setReport(overviewRes.data)
       setDashboard(dashRes.data)
     } catch (e) {
       if (!['CanceledError', 'AbortError'].includes(e.name)) {
+        setReport(null)
+        setDashboard(null)
         setError(e.response?.data?.message || 'Analytics could not be loaded.')
       }
     } finally {
-      setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
   }, [days])
 

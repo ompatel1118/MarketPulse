@@ -497,3 +497,20 @@ F11 remains open because production password-reset delivery, browser responsive 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-07 | Recheck live MongoDB performance prerequisites | Stop safely when dedicated disposable Atlas settings are absent and carry the unverified measurements forward |
+
+## B10 Atlas Prerequisites and Performance Verification
+- BLOCKED: presence checks found `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, `MONGODB_TEST_ALLOW_DROP`, and `ACTIVITY_INGESTION_KEY` absent from the shell and `backend/.env`. `JWT_SECRET` is present in the local backend environment. A separate test user could not be verified without the test URI. No MongoDB connection or destructive action was attempted.
+- PASS: safe prerequisite-guard and mock-backed notification tests passed 4/4. The Mongoose schema declares `{ userId: 1, createdAt: -1 }`; no live MongoDB index is claimed.
+- NOT RUN: live index inspection, notification-list/reminder `explain()` plans, and database timings or comparison with B07 mock counts.
+- Local setup for a future authorized run: use a dedicated Atlas user restricted to a disposable test database, separate from the project user. In a local PowerShell session from `backend/`, set `MONGODB_TEST_URI` to that test user URI, generate `MONGODB_TEST_DB` as below, set `MONGODB_TEST_ALLOW_DROP=1`, and ensure local `JWT_SECRET` and `ACTIVITY_INGESTION_KEY` are configured. Never paste or commit the URI. The integration test drops only the named test database.
+  ```powershell
+  $env:MONGODB_TEST_URI = '<dedicated Atlas test-user URI>'
+  $env:MONGODB_TEST_DB = "marketpulse_f11_test_$([guid]::NewGuid().ToString('N').Substring(0,16))"
+  $env:MONGODB_TEST_ALLOW_DROP = '1'
+  npm.cmd run test:integration
+  ```
+- PASS: `git diff --check` passes; no application code changed and no performance improvement is claimed.
+- Carry to B11: verify the live compound index, query plans, and timings only after the dedicated test settings are safely configured; compare actual results with B07 mock call counts.
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-08 | Record B10 Atlas prerequisite status and setup steps | Keep live MongoDB checks blocked until isolated credentials and explicit disposable-database opt-in exist |

@@ -255,3 +255,9 @@ F01-F09 phase notes below this point record their historical state at the end of
 - [ ] Live index, notification-list/reminder `explain()` plans, and MongoDB timings remain blocked: all three `MONGODB_TEST_*` settings are absent and no isolated test user can be verified. No database connection or destructive operation was attempted.
 - [x] Safe prerequisite and notification mock tests passed 4/4; schema declaration is verified only at the Mongoose level. `git diff --check` passes.
 - [ ] Carry live verification to B10 after dedicated disposable Atlas URI/user/database and explicit drop opt-in are supplied. Compare actual timings with B07 mock call counts; do not claim a speedup without measurements.
+
+## B10 Progress Addendum
+- [ ] Live Atlas checks remain blocked: `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, `MONGODB_TEST_ALLOW_DROP`, and `ACTIVITY_INGESTION_KEY` are absent from shell and `backend/.env`; `JWT_SECRET` is present only in local `backend/.env`. No MongoDB connection or destructive action was attempted.
+- [x] Safe prerequisite and notification regression tests passed 4/4. Mongoose declares the compound notification index; its live existence is unverified.
+- [ ] Local test setup requires a separate least-privilege Atlas user, exact disposable DB name `marketpulse_f11_test_<16 lowercase hex>`, explicit drop opt-in, and local `JWT_SECRET`/`ACTIVITY_INGESTION_KEY`. Use the README PowerShell instructions; never commit or disclose the URI.
+- [ ] Carry live index inspection, query plans, timings, and comparison with B07's mock measurements into B11. No project database may be used for destructive checks.

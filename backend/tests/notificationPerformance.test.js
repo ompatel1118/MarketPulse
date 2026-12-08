@@ -59,23 +59,24 @@ test('due-task reminders use bounded key lookups, dedupe repeated runs, and allo
   });
   t.mock.method(Notification, 'find', (filter) => {
     keyLookupCalls += 1;
-    assert.ok(filter.dedupeKey.$in.length <= 500);
+    assert.ok(filter.dedupeKey.$in.length <= 1500);
     return {
       select(fields) {
-        assert.equal(fields, 'dedupeKey');
+        assert.equal(fields, 'dedupeKey createdAt');
         return this;
       },
       lean() {
         return Promise.resolve(filter.dedupeKey.$in
           .filter((key) => stored.has(key))
-          .map((dedupeKey) => ({ dedupeKey })));
+          .map((dedupeKey) => ({ dedupeKey, createdAt: stored.get(dedupeKey).createdAt })));
       }
     };
   });
   t.mock.method(Notification, 'create', async (data) => {
     createAttempts += 1;
     if (stored.has(data.dedupeKey)) throw Object.assign(new Error('duplicate key'), { code: 11000 });
-    stored.set(data.dedupeKey, data);
+    const record = { ...data, createdAt: new Date() };
+    stored.set(data.dedupeKey, record);
     created.push(data);
     return data;
   });
@@ -106,6 +107,59 @@ test('due-task reminders use bounded key lookups, dedupe repeated runs, and allo
   assert.ok(createdKeys.has(`task-due:${tasks[0]._id}:${originalDueDate.toISOString()}`));
   assert.ok(createdKeys.has(`task-due:${tasks[0]._id}:${tasks[0].dueDate.toISOString()}`));
   assert.equal(userLookupCalls, tasks.length + 1, 'recipient lookups happen only for newly created reminders');
+});
+
+test('recent legacy date-key reminders suppress duplicates only within the compatibility window', async (t) => {
+  const previousReadyState = mongoose.connection.readyState;
+  mongoose.connection.readyState = 1;
+  t.after(() => { mongoose.connection.readyState = previousReadyState; });
+
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const assignedTo = new mongoose.Types.ObjectId();
+  const recentlyRemindedTask = {
+    _id: new mongoose.Types.ObjectId(), assignedTo, title: 'Recent legacy reminder',
+    dueDate: new Date(now.getTime() + 4 * 60 * 60 * 1000)
+  };
+  const staleLegacyTask = {
+    _id: new mongoose.Types.ObjectId(), assignedTo, title: 'Stale legacy reminder',
+    dueDate: new Date(now.getTime() + 5 * 60 * 60 * 1000)
+  };
+  const legacyRecords = new Map([
+    [`task-due:${recentlyRemindedTask._id}:${today}`, { createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000) }],
+    [`task-due:${staleLegacyTask._id}:${today}`, { createdAt: new Date(now.getTime() - 25 * 60 * 60 * 1000) }]
+  ]);
+  let notificationCreates = 0;
+  let recipientLookups = 0;
+
+  t.mock.method(Task, 'find', () => ({
+    select() { return this; },
+    lean() { return Promise.resolve([recentlyRemindedTask, staleLegacyTask]); }
+  }));
+  t.mock.method(Notification, 'find', (filter) => ({
+    select(fields) {
+      assert.equal(fields, 'dedupeKey createdAt');
+      return this;
+    },
+    lean() {
+      assert.ok(filter.dedupeKey.$in.includes(`task-due:${recentlyRemindedTask._id}:${today}`));
+      return Promise.resolve(filter.dedupeKey.$in
+        .filter((key) => legacyRecords.has(key))
+        .map((dedupeKey) => ({ dedupeKey, ...legacyRecords.get(dedupeKey) })));
+    }
+  }));
+  t.mock.method(User, 'findById', () => {
+    recipientLookups += 1;
+    return { select() { return Promise.resolve({ preferences: { inAppNotifications: true } }); } };
+  });
+  t.mock.method(Notification, 'create', async (data) => {
+    notificationCreates += 1;
+    return data;
+  });
+
+  await checkDueTasks();
+  assert.equal(recipientLookups, 1, 'only the reminder outside the compatibility window is created');
+  assert.equal(notificationCreates, 1);
 });
 
 test('concurrent duplicate-key handling returns the existing notification without publishing twice', async (t) => {

@@ -37,6 +37,11 @@ const publishNotification = (notification) => {
 
 const DUE_NOTIFICATION_BATCH_SIZE = 500;
 const dueNotificationKey = (task) => `task-due:${task._id}:${new Date(task.dueDate).toISOString()}`;
+const dueNotificationLookupKeys = (task, now) => {
+  const today = now.toISOString().slice(0, 10);
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return [dueNotificationKey(task), `task-due:${task._id}:${today}`, `task-due:${task._id}:${yesterday}`];
+};
 
 const checkDueTasks = async () => {
   if (mongoose.connection.readyState !== 1) return;
@@ -50,14 +55,25 @@ const checkDueTasks = async () => {
 
     for (let start = 0; start < tasks.length; start += DUE_NOTIFICATION_BATCH_SIZE) {
       const batch = tasks.slice(start, start + DUE_NOTIFICATION_BATCH_SIZE);
-      const notificationsByKey = await Notification.find({
-        dedupeKey: { $in: batch.map(dueNotificationKey) }
-      }).select('dedupeKey').lean();
-      const existingKeys = new Set(notificationsByKey.map((notification) => notification.dedupeKey));
+      const exactKeys = new Set(batch.map(dueNotificationKey));
+      const lookupKeys = new Set(batch.flatMap((task) => dueNotificationLookupKeys(task, now)));
+      const legacyKeys = new Set([...lookupKeys].filter((key) => !exactKeys.has(key)));
+      const notificationsByKey = await Notification.find({ dedupeKey: { $in: [...lookupKeys] } })
+        .select('dedupeKey createdAt').lean();
+      const existingExactKeys = new Set();
+      const recentLegacyKeys = new Set();
+      const legacyCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      for (const notification of notificationsByKey) {
+        if (exactKeys.has(notification.dedupeKey)) existingExactKeys.add(notification.dedupeKey);
+        else if (legacyKeys.has(notification.dedupeKey) && new Date(notification.createdAt) >= legacyCutoff) {
+          recentLegacyKeys.add(notification.dedupeKey);
+        }
+      }
 
       for (const task of batch) {
         const dedupeKey = dueNotificationKey(task);
-        if (existingKeys.has(dedupeKey)) continue;
+        const recentLegacyMatch = dueNotificationLookupKeys(task, now).some((key) => recentLegacyKeys.has(key));
+        if (existingExactKeys.has(dedupeKey) || recentLegacyMatch) continue;
         await createNotification({
           userId: task.assignedTo,
           type: 'task_due_soon',

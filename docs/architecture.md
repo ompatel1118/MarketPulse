@@ -3,10 +3,10 @@
 ## Overview
 MarketPulse uses a React frontend, an Express and Node.js backend, and MongoDB through Mongoose.
 
-- React.js is the planned frontend.
+- React.js is the implemented frontend, built with Vite.
 - Express.js exposes REST APIs in `backend/routes/`.
 - Mongoose models in `backend/models/` represent users, companies, contacts, leads, activities, campaigns, tasks, and notifications.
-- MongoDB Atlas is the intended hosted MongoDB environment. `backend/.env` is configured with the Atlas connection string; keep its credentials private.
+- MongoDB Atlas is used for development. `backend/.env` contains its private connection string; keep credentials private. A production Atlas target and isolated test user/database are not configured.
 - `MONGODB_URI` is the preferred database environment variable. `MONGO_URI` remains supported only for compatibility with existing local configuration.
 - Local CORS origins default to port `5173` and can be overridden with `CORS_ORIGIN`.
 - JWT middleware protects account routes.
@@ -29,6 +29,11 @@ The browser owns presentation and navigation. The backend owns validation, autho
 - Express routes define endpoints; controllers perform request work; Mongoose models define data.
 - Centralized error middleware converts backend errors into JSON responses.
 - Socket.IO delivers real-time notifications to rooms keyed by user ID.
+
+## Workspace Search
+- The top-bar search uses the existing authenticated company, contact, lead, and campaign list endpoints with their `search` filters. It requests two records per type and links to the corresponding detail route.
+- Search requests are debounced and canceled when the query changes. Partial endpoint failures keep available matches visible and are announced to the user.
+- Desktop users can use arrow keys and Enter to select results. Mobile users open the search field from the top-bar search button. Search results follow each endpoint's existing role-based access rules; no separate search API or cache is used.
 
 ## Proposed Folder Structure
 ```text
@@ -74,7 +79,7 @@ docs/
 - Role-aware server responses and route authorization prevent unauthorized data access.
 
 ## Open Architectural Questions
-- Confirm whether MongoDB Atlas or a separate hosted database is required for deployment.
+- Select and authorize the production MongoDB and application hosting targets.
 - Define production CORS origins and frontend deployment URLs.
 - Decide whether JWT storage will remain browser-based or move to a more restrictive token strategy.
 - Define notification retention and cleanup behavior.

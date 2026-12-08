@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Dropdown from '../components/Dropdown'
 import Icon from '../components/Icon'
-import SearchBar from '../components/SearchBar'
+import GlobalSearch from '../components/GlobalSearch'
 import { routeMetaByPath } from '../routes/navigation'
 import useAuth from '../context/useAuth'
 import api from '../services/api'
@@ -14,8 +14,8 @@ export default function Topbar({ sidebarCollapsed, mobileNavOpen, onToggleSideba
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { user, logout } = useAuth()
-  const [unreadCount, setUnreadCount] = useState(0)
-  const [quickSearch, setQuickSearch] = useState('')
+  const [unreadCount, setUnreadCount] = useState(null)
+  const [unreadCountLoading, setUnreadCountLoading] = useState(true)
   const initials = (user?.name || 'User').split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
   const currentPage = routeMetaByPath[pathname]
     || (pathname.startsWith('/companies/') ? { label: 'Company details', group: 'Sales' }
@@ -31,17 +31,28 @@ export default function Topbar({ sidebarCollapsed, mobileNavOpen, onToggleSideba
     const loadUnread = () => {
       api.get('/api/notifications', { params: { limit: 1, read: 'false' } })
         .then(({ data }) => {
-          if (active) setUnreadCount(Number(data.unreadCount) || 0)
+          if (active) {
+            setUnreadCount(Number(data.unreadCount) || 0)
+            setUnreadCountLoading(false)
+          }
         })
-        .catch(() => {})
+        .catch(() => {
+          if (active) {
+            setUnreadCount(null)
+            setUnreadCountLoading(false)
+          }
+        })
     }
     loadUnread()
     const disconnectListener = connectNotificationSocket(() => {
-      if (active) setUnreadCount((count) => count + 1)
+      if (active) setUnreadCount((count) => count === null ? null : count + 1)
     })
     const syncListener = (event) => {
       if (!active) return
-      if (typeof event.detail?.unreadCount === 'number') setUnreadCount(event.detail.unreadCount)
+      if (typeof event.detail?.unreadCount === 'number') {
+        setUnreadCount(event.detail.unreadCount)
+        setUnreadCountLoading(false)
+      }
       else loadUnread()
     }
     window.addEventListener('marketpulse:notifications-updated', syncListener)
@@ -51,12 +62,6 @@ export default function Topbar({ sidebarCollapsed, mobileNavOpen, onToggleSideba
       window.removeEventListener('marketpulse:notifications-updated', syncListener)
     }
   }, [user])
-
-  const submitQuickSearch = (event) => {
-    event.preventDefault()
-    const trimmed = quickSearch.trim()
-    navigate(trimmed ? `/companies?search=${encodeURIComponent(trimmed)}` : '/companies')
-  }
 
   return (
     <header className="app-topbar">
@@ -93,16 +98,8 @@ export default function Topbar({ sidebarCollapsed, mobileNavOpen, onToggleSideba
       </div>
 
       <div className="topbar-actions">
-        <form onSubmit={submitQuickSearch} role="search">
-          <SearchBar
-            className="topbar-search"
-            label="Search companies"
-            placeholder="Search companies…"
-            value={quickSearch}
-            onChange={(event) => setQuickSearch(event.target.value)}
-          />
-        </form>
-        <Link className="topbar-icon-link" to="/notifications" aria-label={unreadCount ? `Notifications (${unreadCount} unread)` : 'Notifications'}>
+        <GlobalSearch />
+        <Link className="topbar-icon-link" to="/notifications" aria-label={unreadCountLoading ? 'Notifications (checking unread count)' : unreadCount === null ? 'Notifications (unread count unavailable)' : unreadCount ? `Notifications (${unreadCount} unread)` : 'Notifications'} title={!unreadCountLoading && unreadCount === null ? 'Unread count unavailable' : undefined}>
           <Icon name="bell" />
           {unreadCount > 0 && <span className="topbar-notification-badge" aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>}
         </Link>

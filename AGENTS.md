@@ -261,3 +261,9 @@ F01-F09 phase notes below this point record their historical state at the end of
 - [x] Safe prerequisite and notification regression tests passed 4/4. Mongoose declares the compound notification index; its live existence is unverified.
 - [ ] Local test setup requires a separate least-privilege Atlas user, exact disposable DB name `marketpulse_f11_test_<16 lowercase hex>`, explicit drop opt-in, and local `JWT_SECRET`/`ACTIVITY_INGESTION_KEY`. Use the README PowerShell instructions; never commit or disclose the URI.
 - [ ] Carry live index inspection, query plans, timings, and comparison with B07's mock measurements into B11. No project database may be used for destructive checks.
+
+## B11 Progress Addendum
+- [ ] Live Atlas checks remain blocked: no test URI, DB name, drop opt-in, or `ACTIVITY_INGESTION_KEY`; `JWT_SECRET` is present only in local `backend/.env`. No MongoDB connection was attempted.
+- [x] Readiness review found the committed guard test depended on untracked `backend/config/mongoTestConfig.js`; B11 tracks that existing guard module so clean checkouts can load the test.
+- [x] Backend suite: 42 passed, 0 failed, 1 guarded Atlas test skipped; `git diff --check` passes. No live performance result is claimed.
+- [ ] Carry index, query-plan, actual timing, and B07 comparison work into B12 when the isolated database prerequisites are present. Keep B01?B05 parked.

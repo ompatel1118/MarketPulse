@@ -514,3 +514,14 @@ F11 remains open because production password-reset delivery, browser responsive 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-08 | Record B10 Atlas prerequisite status and setup steps | Keep live MongoDB checks blocked until isolated credentials and explicit disposable-database opt-in exist |
+
+## B11 Integration Readiness and Performance Verification
+- BLOCKED: one prerequisite check found `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, `MONGODB_TEST_ALLOW_DROP=1`, and `ACTIVITY_INGESTION_KEY` absent from shell and `backend/.env`. `JWT_SECRET` is present in `backend/.env`; a separate Atlas test user cannot be verified without the URI. No database connection or destructive operation was attempted.
+- PASS: readiness review found the committed `mongoTestPrerequisiteGuard.test.js` imports `backend/config/mongoTestConfig.js`, but Git did not track that module. The existing guard module is now included so the committed test can load from a clean checkout.
+- PASS: backend suite passed: 42 passed, 0 failed, 1 guarded Atlas test skipped; `git diff --check` passes.
+- BLOCKED: live index verification, notification-list/reminder `explain()` plans, query/reminder timings, and comparison to B07 mock counts remain unavailable without the isolated database.
+- Local setup: choose a unique `marketpulse_f11_test_<16 lowercase hex>` database name, then configure a dedicated Atlas test user for that exact disposable database with only the access needed by the guarded suite. Set `MONGODB_TEST_URI` to that user URI and `MONGODB_TEST_ALLOW_DROP=1` in the same local PowerShell session. Ensure `JWT_SECRET` and `ACTIVITY_INGESTION_KEY` are configured locally. Do not regenerate the database name while reusing a user scoped to a different name; never use the project user or disclose/commit the URI.
+- Carry to B12: after all five prerequisites are available, run the guarded suite, verify the live compound index, collect both query plans and real timings, and compare them with B07 mock call counts. Keep B01?B05 parked.
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-08 | Track the Mongo test guard and record B11 readiness | Make the committed guard test work in a clean checkout and document why live Atlas verification remains blocked |

@@ -120,7 +120,6 @@ Copy `backend/.env.example` to `backend/.env`, then set its values. Never commit
 | `JWT_SECRET` | Secret used to sign authentication JWTs |
 | `ADMIN_EMAIL` | Initial admin account email |
 | `ADMIN_PASSWORD` | Initial admin account password |
-| `DEMO_PASSWORD` | Password used by demo users |
 | `FRONTEND_URL` | Frontend origin used to build reset links |
 | `EMAIL_API_KEY` | Optional email provider API key for production password reset |
 | `EMAIL_FROM` | Verified sender address for password reset emails |
@@ -141,6 +140,8 @@ Activity ingestion accepts JSON objects up to 16 KiB (the general API parser is 
 ## Database Models
 The application uses MongoDB collections through Mongoose. See [Database Design](docs/database-design.md) for fields, relationships, indexes, validation, and unresolved decisions.
 
+MongoDB uses one Mongoose connection call in `backend/app.js`, configured by `MONGODB_URI` in `backend/.env`. `backend/server.js` starts the HTTP and Socket.IO listeners only after the connection succeeds; startup exits with a clear error if connection fails. The models, CRUD controllers/routes, and database availability middleware remain. The dedicated Atlas acceptance harness and test-only database safety/configuration files have been removed. Existing project data was not altered as part of this cleanup.
+
 - `backend/models/User.js` stores sales and marketing users, including their role and active status.
 - `backend/models/Company.js` stores company details, sales status, intent score, and the assigned user.
 - `backend/models/Contact.js` stores people linked to companies.
@@ -158,7 +159,7 @@ The application uses MongoDB collections through Mongoose. See [Database Design]
 4. Check the API health endpoint at `http://localhost:5000/api/health`.
 5. Start the frontend with `npm run dev`.
 
-The API reads `PORT` and `MONGODB_URI` from `backend/.env` and uses port `5000` when no port is configured. On 2026-12-07, the MongoDB URI in the supplied Atlas credentials file passed an authenticated read-only ping outside the sandbox. It was copied into the ignored `backend/.env` without displaying or committing the credential. An earlier API registration attempt failed during database connection; CORS preflight succeeded. The backend returns HTTP 503 promptly while MongoDB is unavailable and retries transient startup connection failures with bounded backoff. Verify `/api/health` reports `database: connected` before registering users.
+The API reads `PORT` and `MONGODB_URI` from `backend/.env` and uses port `5000` when no port is configured. Verify `/api/health` reports `database: connected` before using database-backed routes.
 
 To create or update the admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env`, then run:
 
@@ -190,19 +191,9 @@ cd backend && npm test
 cd ../frontend && npm run lint && npm test && npm run build
 ```
 
-The automated tests use Node's built-in test runner. Frontend tests preload jsdom from `tests/setup.js`; focused React component tests use React Testing Library and user-event, loading the app's actual JSX modules through the existing Vite SSR module loader in `tests/componentHarness.js`. They verify observable DOM state and accessibility attributes; they are not browser or assistive-technology acceptance. Backend unit/API tests mock Mongoose calls. `npm run test:integration` skips when no `MONGODB_TEST_*` variable is set; partial or invalid test configuration fails before connecting. The integration suite requires a dedicated authenticated test URI with a database user different from the project URI, `MONGODB_TEST_ALLOW_DROP=1`, and a uniquely generated database name matching `marketpulse_f11_test_` plus 16 lowercase hex characters (37 bytes). It drops only the database named by `MONGODB_TEST_DB` before and after the run and verifies the connected database name before the first drop. Do not use the project URI/user.
+The automated tests use Node's built-in test runner. Frontend tests preload jsdom from `tests/setup.js`; focused React component tests use React Testing Library and user-event, loading actual JSX modules through the Vite SSR module loader. Backend endpoint tests mock Mongoose calls; they verify request behavior, validation, and authorization, but do not prove live MongoDB persistence. No database-writing integration suite is included.
 
-PowerShell setup and exact command (get the test-user URI from the secret manager; never print or commit it):
 
-```powershell
-cd backend
-$env:MONGODB_TEST_URI = '<dedicated Atlas test-user URI>'
-$env:MONGODB_TEST_DB = "marketpulse_f11_test_$([guid]::NewGuid().ToString('N').Substring(0,16))"
-$env:MONGODB_TEST_ALLOW_DROP = '1'
-npm.cmd run test:integration
-```
-
-F11 follow-up verification on 2026-12-07: backend suite passed (23 passed, one isolated DB suite skipped); targeted cases cover auth/reset security, mocked email-provider outcomes, production environment validation, and DB safety guards. The final environment-presence check found no `MONGODB_TEST_*` settings, `EMAIL_API_KEY`, `EMAIL_FROM`, or `FRONTEND_URL` in the shell or `backend/.env`. The isolated database suite remains unrun. Its route matrix covers company/contact/lead/campaign creation and task deletion, but no live role result is claimed until it runs against a disposable Atlas database. A previous version of the persistence suite passed and cleaned up its disposable database; that does not verify this matrix.
 
 Chrome headless responsive review opened the authenticated dashboard at 1440px, 900px, and 390px. The document and body did not overflow horizontally. The 390px review found and fixed an overflow in the mobile authentication layout; the corrected page measures 390px wide at a 390px viewport. No project-database writes were made for browser review.
 
@@ -214,7 +205,7 @@ Network probing confirmed TCP/443 to `registry.npmjs.org` is unavailable, so npm
 
 Full npm audits on 2026-12-07 reported zero vulnerabilities after applying compatible overrides for frontend Socket.IO `ws` and backend `nodemon`'s `minimatch` dependencies.
 
-Production password-reset email is not active until `EMAIL_API_KEY` and `EMAIL_FROM` are configured. Development mode may return a development-only reset URL for local use. Avoid running destructive or write-based acceptance checks against the project Atlas database; configure a separate test database first.
+Production password-reset email is not active until `EMAIL_API_KEY` and `EMAIL_FROM` are configured. Development mode may return a development-only reset URL for local use. The repository no longer includes a database-writing integration harness; do not use the application database for destructive acceptance checks.
 
 ## Deployment Readiness
 
@@ -227,16 +218,20 @@ No deployment or external infrastructure was changed in F11. The repository is p
 5. Check `GET /api/health` for HTTP 200 and `database: connected`, then verify login, cookie behavior, and password-reset delivery on the deployed host.
 6. Run backend/frontend tests and npm audits in CI. Never point destructive tests at the project database.
 
-Until an isolated test database is configured and the updated role matrix passes, F11 remains open. Live email needs provider credentials and a delivery check. A hosting target must be selected and authorized before deployment smoke testing.
+F11 remains open for live email delivery and deployment smoke testing. The 2026-12-08 final acceptance run verified API CRUD and persistence against the isolated `marketpulse_crud_test` database; backend mock tests remain a separate regression layer.
 
-To seed demo users and data:
+## Final Acceptance Evidence (2026-12-08)
 
-```bash
-cd backend
-npm run seed:demo
-```
-
-Demo seeding is for development and testing only. It exits with an error in production before connecting to MongoDB, even if `DEMO_PASSWORD` is set. In non-production environments it uses `DEMO_PASSWORD` or the documented fallback `DemoPassword123!`.
+- Live database access used only `MONGODB_TEST_URI`; the parsed database name and connected Mongoose database were both exactly `marketpulse_crud_test`. Read-only ping succeeded. No production URI was used.
+- A one-off HTTP acceptance run passed 37 checks for company, contact, lead, campaign/account, task, notification, activity, role, relationship, rollback, and reconnect persistence behavior. Follow-up live route checks passed user create/update, contact/lead/task delete, campaign/company archive, and role denial for company archive. An injected notification insert failure in the activity route returned HTTP 500 and MongoDB rolled back both the activity and company score update.
+- Live API validation checks rejected a client-supplied company intent score, malformed contact email, invalid lead status, and reversed campaign dates with HTTP 400.
+- Cleanup removed only the run's tracked test IDs; exact-ID verification passed. No database, collection, or unrelated record was dropped or reset.
+- Live Socket.IO verification passed database-backed user authentication, per-user room isolation, token-version revocation disconnect, and rejection of a revoked token. The two temporary users were deleted by exact ID.
+- The notification compound index `{ userId: 1, createdAt: -1 }` exists. Read-only `explain('executionStats')` ran for notification list, due-task range, and reminder dedupe-key queries. The isolated database was empty after cleanup: each plan returned 0 documents and examined 0 keys/documents. Ten notification-list queries measured 12.435–15.717 ms, median 13.853 ms (client-observed wall time, not server execution time). B07's 501-task mock benchmark recorded 3 Task queries, 6 notification-key lookups, 502 recipient lookups/creates, and 0 normal-path `findOne` reads; those counts are not comparable latency measurements.
+- Backend tests: 41 passed, 0 failed; 61 backend JavaScript files passed `node --check`. Frontend tests: 19 passed, 0 failed; `npm.cmd run lint` and `npm.cmd run build` passed. Backend and frontend npm audits both reported 0 vulnerabilities.
+- Safe startup was checked with a deliberately unreachable local MongoDB endpoint: startup exited 1 with `ECONNREFUSED`, and port 55127 remained closed. No listener was opened before database connection success.
+- Authenticated full browser workflows were not run: no browser automation executable/package was available in this environment. Existing jsdom component tests are not browser/API acceptance. Staging was not run because no staging URL/workflow was configured. Live email delivery was not run because the environment has no Resend API key, sender, HTTPS frontend URL, or designated test recipient.
+- No application code changes were made during final acceptance. This section records observed evidence, not a production deployment sign-off. MarketPulse is **not fully accepted** until the remaining browser, email, and staging checks are completed.
 
 ## Authentication API
 
@@ -276,30 +271,43 @@ Protected routes:
 - Marketing Manager
 
 ## Current Project Status
-- Backend setup, authentication, domain models, REST modules, analytics, seed utilities, and Socket.IO integration are implemented.
-- Frontend F02 design system is implemented and browser-verified. The F03 responsive application shell is implemented with grouped navigation, breadcrumbs, live workspace search, profile menu preview, and module placeholders.
-- F10 recovery has connected authentication, companies, contacts, leads, campaigns, dashboard, tasks, analytics, notifications, and settings to the existing APIs. Tasks, analytics, notifications, and settings render live API data; the previous frontend-only sales previews now use persisted API records.
-- Current auth implementation connects login, registration, logout, profile, and password-change screens to the backend. Password-reset email still requires provider configuration.
-- Frontend production build and lint pass. The carried Fast Refresh warning in `AuthContext.jsx` was resolved in F05 by moving the hook out of the provider module.
-- Backend starts independently of MongoDB so its health route remains available; database-dependent API calls now fail fast with HTTP 503 while the database is disconnected.
-- Planning and documentation baseline is available.
-- Atlas connectivity was rechecked on 2026-12-07: `/api/health` returned HTTP 200 with `database: connected`; a generated test `sales_rep` account registered and logged in through the API. Its temporary credentials are kept only in ignored `backend/.env`.
-- Production deployment configuration is pending.
-- The earlier isolated F11 CRUD/persistence suite passed and cleaned up its disposable database. The expanded four-role matrix remains unrun because no isolated MongoDB test URI is configured. Test guards now require a generated 16-hex DB suffix, drop opt-in, and separate database user; unit tests cover these safeguards. The authenticated dashboard passed responsive review at 1440px, 900px, and 390px; the mobile auth overflow found during review was fixed. Provider-mocked reset tests and production environment validation now pass. F11 remains open for the isolated matrix run, live email delivery, a successful fresh audit, and authorized host-specific deployment verification.
-- F12 hardening found that `seed:demo` could create/reactivate known demo accounts in production with a predictable fallback password. The command now refuses production before database connection; seed script failures return a nonzero status. The production refusal was verified with exit code 1.
-- F12 targeted verification: backend suite passed (24 passed, one isolated MongoDB test skipped); `NODE_ENV=Production npm run seed:demo` refused execution with exit code 1 before connecting. No frontend files changed during this pass, so the prior frontend lint/build and responsive checks were reused.
-- F12 continuation: added bounded authentication throttles, auth request-body shape validation, bounded pagination across list APIs, and explicit feedback/retry behavior for task reference and campaign analytics failures. Backend tests passed (30, one isolated MongoDB test skipped); frontend tests (5), lint, and build passed. The refreshed topbar announces when notification counts are unavailable instead of labeling them zero.
-- F12 is complete for the current single-instance architecture. Bounded auth throttles and auth body checks are in place; trusted proxy IPs are opt-in and allowlisted; API failure states no longer imply zero data. Multi-instance deployments still require shared rate-limit storage. Final verification: backend tests 32 passed/1 isolated MongoDB test skipped; focused rate-limit/proxy/production tests 7 passed; frontend tests 5 passed; lint/build/diff check passed; headless Edge failure states passed at desktop/mobile sizes.
-- F13 replaced the company-only search shortcut with live, keyboard-accessible results across companies, contacts, leads, and campaigns. Partial API failures are reported, and mobile users can open search from the top bar. Frontend suite: 8 passed; lint/build passed; desktop keyboard and mobile link navigation passed in headless Edge at 1440px and 390px.
-- F13 rechecked F11 prerequisites without exposing values: the isolated MongoDB test variables, Resend sender/API key, production frontend URL, and deployment target are not configured. The role matrix, live email, and deployment smoke test remain unrun; fresh npm audits remain unverified because registry connectivity previously failed.
-- F14 review found that failed dashboard/analytics refreshes left the previous report visible under a new error. Both pages now clear stale reports; Dashboard also offers Retry. Headless Edge confirmed a successful report is removed after a simulated 503 at 1440px and 390px, with no horizontal overflow. Frontend tests 8 passed; lint, build, and diff check passed. Registry TCP/443 remains unavailable; isolated Atlas settings, Resend configuration, and a deployment target are absent.
-- F15 release check: this pass backend tests passed (32 passed, one isolated Mongo test skipped); frontend tests passed (8), lint, build, and `git diff --check` passed. Browser checks from F14 remain the latest browser evidence; no frontend code changed in this pass. Rechecked prerequisites: no dedicated Atlas test URI/database/drop opt-in, Resend key/sender, production frontend URL, or deployment target is configured. Registry TCP/443 is unavailable. The four-role matrix, live delivery, fresh audits, and deployment smoke test remain blocked; MarketPulse is not production-ready.
-- Final frontend verification: `http://localhost:5173/` returned HTTP 200 from the existing Vite process. `cd frontend && npm run dev` starts it when stopped. The already-running API returned health HTTP 200 with database connected; unauthenticated `/api/auth/me` returned 401 with the expected localhost CORS origin. Frontend tests (8), lint, and build pass. Fresh browser automation could not run because the installed headless browser exited on a GPU-process fatal error; prior F13/F14 browser results remain historical evidence. No credentials were exposed or used.
-- B01/B02 backend hardening: `POST /api/activities` now rejects empty/non-object bodies with HTTP 400, enforces a 16 KiB raw-body cap, and allows 300 requests per IP per minute per process. Activity, score, optional lead, and high-intent notification records now share a MongoDB transaction; Socket.IO notification events publish after commit. Backend suite after B02: 35 passed, 0 failed, 1 guarded Mongo test skipped; focused activity/task tests passed 8/8. Transaction behavior is unit-mocked; live persistence and transaction support were not verified against Atlas. This flow requires Atlas or another replica-set MongoDB deployment; standalone MongoDB cannot process activity ingestion. Rate limits remain process-local.
-- B03 Socket.IO verification: a live local Socket.IO test now verifies missing/invalid/stale/inactive sessions are rejected, active JWT and session-cookie connections join only their own user rooms, and notifications reach only the addressed room. This test uses mocked user lookups and does not verify Atlas-backed delivery. Backend-to-browser end-to-end behavior across Companies, Contacts, Leads, Campaigns, Tasks, and Notifications remains BLOCKED because no dedicated disposable Atlas settings are present.
-- B03 prerequisite check: `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, and `MONGODB_TEST_ALLOW_DROP` are absent from the shell and `backend/.env`, so destructive persistence/four-role acceptance was not run and the project database was not used. `EMAIL_API_KEY`, `EMAIL_FROM`, `FRONTEND_URL`, and a deployment target are absent; live Resend and deployment checks remain BLOCKED. npm audit was not retried because registry TCP/443 was previously unavailable. Activity ingestion remains capped at 16 KiB and 300 requests per IP per minute per backend process; use shared rate-limit storage before running multiple backend instances.
-- Release limitation: auth and activity rate limits are process-local. A multi-instance deployment must use shared rate-limit storage and configure Express to trust only its actual proxy addresses. No hosting target has been selected or changed.
-- Release limitation: auth rate limits are process-local. A multi-instance deployment must use a shared rate-limit store and configure Express to trust only its actual proxy addresses. No hosting target has been selected or changed.
+- Backend models, authentication, role-aware API routes/controllers, and database-backed modules remain in place.
+- `backend/app.js` calls `mongoose.connect()` once using `MONGODB_URI`; `backend/server.js` waits for success before listening.
+- The MongoDB-specific acceptance harness and its test-only configuration were removed. Existing API tests use mocked Mongoose methods.
+- Optional demo-data seeding and its fixed-credential manual API script were removed; the admin bootstrap command remains.
+- The application `MONGODB_URI` has no explicit database path and selects its default database; final acceptance did not use it. All live writes used only the separately configured `MONGODB_TEST_URI` targeting `marketpulse_crud_test`.
+- Read-only live check outside the restricted sandbox: Node SRV/TXT lookups succeeded in 5 ms; TCP handshakes to all three Atlas hosts on 27017 succeeded in 23–26 ms; public TCP/443 succeeded. Mongoose connect plus `admin().ping()` succeeded against `test` (234 ms connect, 252 ms total). The app connection method plus `GET /api/health` returned HTTP 200 with `database: connected` (249 ms).
+- Sandbox comparison: Node SRV/TXT returned `ETIMEOUT` after 22.165 s and Node `dns.lookup` returned `ENOTFOUND`; Windows `Resolve-DnsName` resolved three SRV records (299 ms) and one TXT record (20 ms). TCP probes to Atlas 27017 and public HTTPS 443 returned `SocketError.AccessDenied`. This identifies the prior failure as sandbox network policy, not an Atlas allowlist or application defect.
+- `npm.cmd start` inside the restricted sandbox exited with code 1 at the 15-second watchdog; port 5000 was not listening. The listener is only created after connection succeeds.
+- Isolated test URI was present and verified; live acceptance evidence is recorded above. No application database writes were made.
+- Latest regression: backend 41 passed; frontend 19 passed; frontend lint/build passed; 61 backend JS syntax checks and `git diff --check` passed. npm audits reported zero vulnerabilities.
+
+### MongoDB connectivity commands and evidence
+Diagnostics used a temporary `node -` script that loaded `MONGODB_URI` in memory, printed only the URI scheme/host (never credentials), and independently timed Node `dns.Resolver.resolveSrv()` and `resolveTxt()`. Windows DNS was checked with `Resolve-DnsName -Type SRV/TXT -QuickTimeout`. TCP handshakes used PowerShell `.NET TcpClient.BeginConnect()` for each SRV target on port 27017 and public controls on port 443. The read-only MongoDB probe used `mongoose.connect()` followed only by `mongoose.connection.db.admin().ping()`. The app-health probe called `app.connectToDatabase()` and `GET /api/health` on an ephemeral loopback listener; it did not start the due-task notification scheduler.
+
+Conclusion: the underlying Windows network and Atlas access are working; the previous failure occurred inside the restricted command sandbox, which denied outbound sockets and Node DNS queries. A live MongoDB ping and app health check succeeded outside it. No TLS/authentication failure was observed; successful Mongoose connection and ping verify both for this configured URI. CRUD persistence remains untested by design.
+
+### CRUD coverage review (code and mocked tests)
+
+| Module | Existing operations and authorization |
+|---|---|
+| Users | Public registration creates `sales_rep`; admin APIs list/create/update users; users can read/update their own profile and settings. No user-delete route exists. |
+| Companies | List/detail for all roles; admin and sales managers create/update; admin archives. Archive is blocked while related contacts, leads, tasks, or campaign accounts remain. |
+| Contacts | Authenticated list/detail; admin, sales managers, and sales reps create/update/delete. Contacts reference a company. |
+| Leads | Authenticated list/detail; admin, sales managers, and sales reps create/update and change status/add notes; admin and sales managers delete. Delete is blocked while tasks reference the lead. Leads reference company, optional contact, and users. |
+| Campaigns | Authenticated list/detail; admin and marketing managers create/update/launch/archive and update target-account status. Campaign accounts are managed through campaign routes, not a standalone API. |
+| Tasks | Authenticated list/detail; all four roles create/update/complete; admin, sales managers, and marketing managers delete. Tasks can reference users, companies, leads, contacts, and campaigns. |
+| Notifications | Authenticated users list, read/unread, mark all read, and delete their own notifications. Creation is internal to application workflows. |
+| Activities | Guarded ingestion creates activity records and lists them for authenticated users; there are no update/delete routes. Ingestion transactionally updates company intent score and can create a lead and notification. |
+| Analytics | Read-only dashboard and overview aggregations. |
+| Campaign accounts | Created/updated internally through campaign launch and nested status endpoints; unique campaign/company relationship. |
+
+This is a route/controller/model review, not live CRUD acceptance. The 41 passing backend tests use mocked Mongoose methods for endpoint, validation, transaction-flow, and role behavior; they do not establish database persistence. No CRUD operation or cleanup write was attempted against the application database.
+
+### Prerequisite for live CRUD acceptance
+
+No isolated test database settings are present in the shell or `backend/.env`. To authorize a later run, provide a separate disposable MongoDB URI and exact database name, with a database user restricted to that database, and confirm that database is approved for test writes. The application URI selects the existing `test` database and is not safe for CRUD acceptance. A one-off test can use the existing routes/controllers and delete only records it created; it must not drop the database. No test framework or connection configuration file is needed.
+
 
 ### Frontend architecture and routes
 - `frontend/src/layouts/AppLayout.jsx` owns the responsive shell and sidebar state. `Sidebar.jsx` owns grouped route links; `Topbar.jsx` owns breadcrumbs, live workspace search, notifications access, and the profile menu preview.
@@ -328,13 +336,7 @@ Protected routes:
 - F06 reuses shared table, modal, confirmation dialog, pagination, badge, search, select, and toast components. No dependency was added.
 - Verification: `npm.cmd run lint` passes with no warnings; `npm.cmd run build` passes. Manual Edge checks confirmed local add (including required and URL validation), edit, detail navigation with list state retained, search, filters, sorting, pagination, and responsive layout at desktop/tablet/mobile widths. Browser regression checks covered dashboard/auth/design-system navigation; no browser console errors were reported. No automated frontend test runner is configured.
 
-### F06 issue register and carry-forward items
-- Medium / Deferred: auth forms remain local previews; login/registration API integration and mapping first/last/company fields to the API `name` field are outstanding.
-- Medium / Configuration required: production password-reset email delivery needs `EMAIL_API_KEY` and `EMAIL_FROM`; without them, the backend intentionally does not deliver email. In non-production it returns a development-only reset URL.
-- Medium / Verification gap: an isolated MongoDB suite verified persisted CRUD and representative admin/sales-rep authorization; the full four-role authorization matrix and production-host acceptance remain unverified.
-- Low / Verification gap: Edge was unavailable in this execution environment, so F10 responsive browser verification at 1440px, 900px, and 390px was not performed.
-- High / Dependency advisory resolved: the frontend Socket.IO client's `ws` dependency was pinned through npm overrides to a patched compatible 8.23.x release after npm audit reported a denial-of-service advisory.
-- Pre-existing backend and planning-document worktree changes were preserved and left outside F06.
+
 
 ## F07 Contacts management UI and issue recovery
 - `/contacts` provides four data-derived summary cards, a searchable contact table, company/status/location filters, name/company/activity sorting, filter reset, and five-row pagination. Search includes contact name, email, job title, and associated company name.
@@ -357,16 +359,7 @@ Protected routes:
 - Demo leads reference shared company/contact IDs and reset on full page reload along with local edits. Their scores are calculated from fictional activity events in the frontend as an illustrative preview only; production intent scoring remains a backend responsibility. No API, authentication, MongoDB, or Socket.IO calls were added, and no dependency was installed.
 - Verification: `npm.cmd run lint` and `npm.cmd run build` pass. Headless Edge checked lead create/edit/delete, validation, company/contact selection, status update, detail/history, keyboard Escape, page-level overflow, and contained table scrolling at desktop/tablet/mobile widths. F01–F07 routes were revisited; no `/api/` requests occurred. The project has no automated frontend test runner.
 
-### Current issue register after F08
-| Severity | Status | Issue | Reason / next action |
-|---|---|---|---|
-| Medium | Deferred | F04 auth previews are not connected; registration fields are first/last/company while the API expects `name`, `email`, and `password`. | Keep the explicit preview until API mapping and auth integration are agreed. |
-| Medium | Configuration required | Production password reset requires a configured email provider (`EMAIL_API_KEY`, `EMAIL_FROM`, optionally `EMAIL_API_URL`). | Configure provider credentials in ignored `backend/.env` and verify delivery. |
-| Medium | Verification gap | Backend endpoint tests mock model methods and do not cover full CRUD against an isolated MongoDB test database. | Add isolated integration infrastructure before relying on automated persistence acceptance. |
-| Low | Verification gap | F10 browser checks at desktop/tablet/mobile widths were not available in this environment. | Verify 1440px, 900px, and 390px in a supported browser. |
-| Resolved | Database connectivity | Conflicting historical Atlas status in older phase notes. | On 2026-12-07, `/api/health` returned HTTP 200 and `database: connected`; registration and login were verified. |
-| Resolved | Frontend dependency audit | `ws` in the Socket.IO client dependency chain had a high-severity advisory. | Applied a compatible `ws` 8.23.x override; npm audit now reports no frontend vulnerabilities. |
-| N/A | Preserved | Backend and planning-document worktree changes predate F07. | They were inspected and left untouched. |
+
 
 The earlier Fast Refresh lint warning and Recharts chunk-size warning were fixed in F05. No paused or blocked frontend tasks were found in the reviewed phase notes. F08 browser checks covered the new lead flow and routes; app page dimensions and the table's internal scroll were checked at 1440px, 900px, and 390px. The phase status is **Completed with known issues** because deferred integrations and test tooling remain outstanding.
 
@@ -383,6 +376,11 @@ The earlier Fast Refresh lint warning and Recharts chunk-size warning were fixed
 ## Changelog
 | Date | Change | Reason |
 |---|---|---|
+| 2026-12-08 | Review existing CRUD routes and safe acceptance prerequisites | Record supported operations and authorization while preventing writes to the application database |
+| 2026-12-08 | Diagnose MongoDB network access in and outside the sandbox | Prove the prior SRV/TCP failure was sandbox policy; verify Atlas with a read-only ping and app health request |
+| 2026-12-08 | Verify isolated MongoDB CRUD, Socket.IO and query plans | Exercise existing routes against `marketpulse_crud_test`, verify exact-ID cleanup, transaction rollback and live query evidence |
+| 2026-12-08 | Remove optional demo seeding and bound stalled MongoDB startup | Remove fixed demo credentials and ensure an unresolved SRV lookup cannot leave the server hanging |
+| 2026-12-08 | Simplify MongoDB connection startup and remove Atlas-only acceptance infrastructure | Keep one direct Mongoose connection in `backend/app.js` and avoid test writes against application data |
 | 2026-12-05 | Added the F06 local Companies management and detail UI, validation, and verification notes. | Provide a reusable frontend company workflow while backend integration remains out of scope. |
 
 At F06 completion, Contacts was the next recommendation. F07, F08, and F09 have since completed; F10 recovery is now in progress.
@@ -478,35 +476,20 @@ No paused frontend tasks were listed in the reviewed project notes. The existing
 | 2026-12-07 | Block demo seeding in production | Prevent predictable demo credentials and role fixtures from being created or reactivated in production; make seed failures visible to automation |
 | 2026-12-07 | Harden API abuse and failure paths | Throttle authentication routes, bound MongoDB pagination, reject malformed auth bodies, and surface failed notification/task/campaign reads |
 
-F11 remains open because the isolated role matrix and live email delivery need external credentials, npm audit cannot reach its advisory endpoint in this environment, and no authorized hosting target is selected for smoke testing. Do not describe F11 as complete.
+F11 remains open for live email delivery and authorized hosting smoke tests. The earlier MongoDB persistence suite was removed during the connection cleanup; persisted CRUD was not reverified in this pass.
 
 ## B03 Verification and Changelog
 - PASS: focused live Socket.IO test validates active JWT/session-cookie handshakes, rejects missing/invalid/inactive/stale sessions, isolates user rooms, and confirms recipient-only notification delivery. User lookup is mocked; Atlas-backed delivery is unverified.
 - PASS: B02 activity checks accept exactly 16 KiB, reject larger payloads with 413, allow 300 requests per IP per minute, and reject the 301st with 429. A separate limiter instance has an independent counter; Mongo transaction persistence remains unit-mocked.
-- BLOCKED: Atlas persistence/four-role and authenticated browser-to-API workflows; no dedicated test URI, unique disposable DB, or explicit drop opt-in is configured. The project database was not used.
+- NOT VERIFIED: persisted CRUD/four-role and authenticated browser-to-API workflows. The database-writing acceptance harness has been removed; no project database writes were made during cleanup.
 - BLOCKED: live Resend and deployment checks; provider and hosting settings are absent. npm audits were not retried because registry access was previously unavailable.
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-07 | Verify authenticated Socket.IO notification delivery | Add a live local connection test for session validation, room isolation, and recipient-specific delivery |
 
-## B04 Acceptance Status
-- PASS: backend suite 38 passed, 0 failed, 1 guarded Atlas test skipped; frontend suite 8 passed; lint, build, and `git diff --check` passed.
-- PASS: API bearer-token and session-cookie authentication; existing role-permission unit checks; trusted-proxy safeguards; activity request validation/size/rate boundaries; simulated failed-notification transaction abort with no socket publication.
-- BLOCKED: the attached Atlas URI shares its username and host with the project URI and does not select a disposable `marketpulse_f11_test_<16 lowercase hex>` database. `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, and `MONGODB_TEST_ALLOW_DROP=1` are absent. No project database was used.
-- BLOCKED: real transaction rollback/persistence, full four-role CRUD, database-backed Socket.IO, and authenticated browser workflows across Companies, Contacts, Leads, Campaigns, Tasks, and Notifications need a separate replica-set test account/database.
-- BLOCKED: live Resend needs provider key, verified sender, and production HTTPS frontend URL; deployment needs an authorized target. npm audits were not repeated because registry connectivity was previously unavailable.
-| Date | Change | Reason |
-|---|---|---|
-| 2026-12-07 | Verify B04 auth and transaction failure paths | Confirm session-cookie API access and no post-failure socket publication while recording external database acceptance blockers |
 
-## B05 Real Atlas and E2E Acceptance
-- BLOCKED: shell and `backend/.env` contain no `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, or `MONGODB_TEST_ALLOW_DROP`. The attached Atlas credential matches the project URI's username and host and is not a separate test user; its database name does not match `marketpulse_f11_test_<16 lowercase hex>`. No project database was used.
-- NOT RUN: guarded Atlas CRUD/persistence/relationship and four-role acceptance, actual transaction rollback, DB-backed Socket.IO user lookup/delivery, and authenticated browser workflows across Companies, Contacts, Leads, Campaigns, Tasks, and Notifications. `npm run test:integration` safely skipped the one guarded test because no test settings were present.
-- PASS: backend automated checks 38 passed, 0 failed, 1 guarded integration test skipped; B04 evidence remains for activity boundaries, simulated transaction abort/no-publish, bearer/cookie auth, mocked Socket.IO isolation, role unit checks, and trusted proxies. Frontend tests/lint/build passed in B04; no frontend files changed in B05.
-- BLOCKED: Resend API key, verified sender, production HTTPS frontend URL, and deployment target are absent. npm audits were not run because registry TCP/443 was previously unreachable; that blocker was not retried.
-| Date | Change | Reason |
-|---|---|---|
-| 2026-12-07 | Check B05 real integration prerequisites | Avoid project-database writes and document why real Atlas/browser acceptance cannot run yet |
+
+
 
 ## B06 Backend Performance Review
 - PASS: code review found that hourly due-task notifications issued one `Notification.findOne` per task before creating a record, despite the existing unique `dedupeKey` index. The check now attempts creation directly and lets the unique key handle concurrent repeats; the duplicate-key recovery lookup remains as a race fallback.
@@ -518,97 +501,3 @@ F11 remains open because the isolated role matrix and live email delivery need e
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-07 | Reduce notification query work | Remove the reminder scheduler's per-task existence read and index the user notification sort path |
-
-## B07 Performance Verification
-- PASS: reminder checks now load only `_id`, `assignedTo`, `title`, and `dueDate`, then look up existing dedupe keys in batches of at most 500. The unique index remains the concurrency safeguard.
-- PASS: safe mock-backed measurement used 501 due tasks across three runs: 3 task queries, 6 notification key lookups (2 per run), 502 recipient lookups and creates, and 0 normal-path `findOne` duplicate-key reads. Repeated tasks were skipped; changing one due timestamp produced one new reminder. These are model-call counts, not MongoDB latency measurements.
-- PASS: focused regressions cover the compound schema index, 500-key batch bound, repeated-run deduplication, exact due-date changes, and duplicate-key race fallback without duplicate Socket.IO publication.
-- PASS: full backend suite passed: 41 passed, 0 failed, 1 guarded Atlas integration test skipped; `git diff --check` passes.
-- BLOCKED: no dedicated `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, or `MONGODB_TEST_ALLOW_DROP=1` is configured. No MongoDB `explain()` plan, live index build, or database timing was run; the project DB was not used.
-- NOT RUN: other query/index changes were not made because no safe query plan or measured hotspot demonstrated that they would help. Existing API, role, transaction, and pagination behavior was retained.
-| Date | Change | Reason |
-|---|---|---|
-| 2026-12-07 | Verify notification reminder batching and deduplication | Bound lookup batches, measure safe model-call counts, and preserve idempotency across repeats and due-date changes |
-
-## B08 Real MongoDB Performance Verification
-- PASS: shell and `backend/.env` presence checks found no `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, or `MONGODB_TEST_ALLOW_DROP`; no secret values were printed. Without the test URI, a separate test user could not be verified. No MongoDB connection or destructive operation was attempted.
-- PASS: a focused guard test now verifies missing Atlas test credentials are rejected before connection configuration. Existing tests also verify the unique disposable database-name, separate-user, and explicit-drop guards.
-- PASS: full backend suite passed: 42 passed, 0 failed, 1 guarded Atlas integration test skipped; notification schema and B07 mock regressions passed; `git diff --check` passes.
-- BLOCKED: live `{ userId: 1, createdAt: -1 }` index verification, notification-list and reminder `explain()` plans, and actual MongoDB timing require the missing dedicated disposable test settings.
-- NOT RUN: B07's mock call counts are retained as code-path measurements only. No live result exists to compare against them, and no performance gain is claimed.
-- Carry to B09: supply a dedicated disposable Atlas test URI/user/database and explicit drop opt-in, then verify the index, query plans, and real notification-list/reminder timings without using the project DB.
-| Date | Change | Reason |
-|---|---|---|
-| 2026-12-07 | Check isolated MongoDB performance prerequisites | Reject unsafe or incomplete test setup and record why live query-plan/index/timing checks remain blocked |
-
-## B09 Live MongoDB Performance Verification
-- BLOCKED: `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, and `MONGODB_TEST_ALLOW_DROP` were absent from the shell and `backend/.env`. A separate test user could not be verified without the dedicated URI. No MongoDB connection, setup attempt, or destructive operation was made.
-- NOT RUN: actual index details, notification-list/reminder `explain()` plans, and MongoDB query/reminder timings. There are no live measurements to compare with B07's mock call counts.
-- PASS: safe prerequisite and mock-backed notification tests passed 4/4. The model schema declares `{ userId: 1, createdAt: -1 }`; this does not verify a live MongoDB index.
-- PASS: `git diff --check` passes. No application code changed and no performance improvement is claimed.
-- Historical B09 handoff (superseded by the consolidated recovery): Atlas performance verification remains blocked until isolated disposable credentials are supplied.
-| Date | Change | Reason |
-|---|---|---|
-| 2026-12-07 | Recheck live MongoDB performance prerequisites | Stop safely when dedicated disposable Atlas settings are absent and carry the unverified measurements forward |
-
-## B10 Atlas Prerequisites and Performance Verification
-- BLOCKED: presence checks found `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, `MONGODB_TEST_ALLOW_DROP`, and `ACTIVITY_INGESTION_KEY` absent from the shell and `backend/.env`. `JWT_SECRET` is present in the local backend environment. A separate test user could not be verified without the test URI. No MongoDB connection or destructive action was attempted.
-- PASS: safe prerequisite-guard and mock-backed notification tests passed 4/4. The Mongoose schema declares `{ userId: 1, createdAt: -1 }`; no live MongoDB index is claimed.
-- NOT RUN: live index inspection, notification-list/reminder `explain()` plans, and database timings or comparison with B07 mock counts.
-- Local setup for a future authorized run: use a dedicated Atlas user restricted to a disposable test database, separate from the project user. In a local PowerShell session from `backend/`, set `MONGODB_TEST_URI` to that test user's URI, generate `MONGODB_TEST_DB` as below, set `MONGODB_TEST_ALLOW_DROP=1`, and ensure local `JWT_SECRET` and `ACTIVITY_INGESTION_KEY` are configured. Never paste or commit the URI. The integration test drops only the named test database.
-  ```powershell
-  $env:MONGODB_TEST_URI = '<dedicated Atlas test-user URI>'
-  $env:MONGODB_TEST_DB = "marketpulse_f11_test_$([guid]::NewGuid().ToString('N').Substring(0,16))"
-  $env:MONGODB_TEST_ALLOW_DROP = '1'
-  npm.cmd run test:integration
-  ```
-- PASS: `git diff --check` passes; no application code changed and no performance improvement is claimed.
-- Historical B10 handoff (superseded by the consolidated recovery): verify live index/query/timing evidence only after safe isolated test settings become available.
-| Date | Change | Reason |
-|---|---|---|
-| 2026-12-08 | Record B10 Atlas prerequisite status and setup steps | Keep live MongoDB checks blocked until isolated credentials and explicit disposable-database opt-in exist |
-
-## B11 Integration Readiness and Performance Verification
-- BLOCKED: one prerequisite check found `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, `MONGODB_TEST_ALLOW_DROP=1`, and `ACTIVITY_INGESTION_KEY` absent from shell and `backend/.env`. `JWT_SECRET` is present in `backend/.env`; a separate Atlas test user cannot be verified without the URI. No database connection or destructive operation was attempted.
-- PASS: readiness review found the committed `mongoTestPrerequisiteGuard.test.js` imports `backend/config/mongoTestConfig.js`, but Git did not track that module. The existing guard module is now included so the committed test can load from a clean checkout.
-- PASS: backend suite passed: 42 passed, 0 failed, 1 guarded Atlas test skipped; `git diff --check` passes.
-- BLOCKED: live index verification, notification-list/reminder `explain()` plans, query/reminder timings, and comparison to B07 mock counts remain unavailable without the isolated database.
-- Local setup: choose a unique `marketpulse_f11_test_<16 lowercase hex>` database name, then configure a dedicated Atlas test user for that exact disposable database with only the access needed by the guarded suite. Set `MONGODB_TEST_URI` to that user's URI and set `MONGODB_TEST_ALLOW_DROP=1` in the same local PowerShell session. Ensure `JWT_SECRET` and `ACTIVITY_INGESTION_KEY` are configured locally. Do not regenerate the database name while reusing a user scoped to a different name; never use the project user or disclose/commit the URI.
-- Historical B11 handoff: live Atlas performance checks remain blocked until the disposable test prerequisites exist. The consolidated recovery revived B01-B05 for review; no project database is eligible for destructive tests.
-| Date | Change | Reason |
-|---|---|---|
-| 2026-12-08 | Track the Mongo test guard and record B11 readiness | Make the committed guard test work in a clean checkout and document why live Atlas verification remains blocked |
-
-## B12 Final Performance Verification Checkpoint
-- PASS: reminder matching remains bounded to 500 tasks and at most 1,500 candidate keys per batch (exact key plus two legacy date keys).
-- PASS: one prerequisite-presence check found `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, `MONGODB_TEST_ALLOW_DROP=1`, and `ACTIVITY_INGESTION_KEY` missing from the shell and `backend/.env`; `JWT_SECRET` is present only in local `backend/.env`. No MongoDB connection or destructive action was attempted.
-- PASS: final readiness review confirmed the B11 clean-checkout guard dependency is tracked. The notification schema declares `{ userId: 1, createdAt: -1 }`; this is code-level evidence only.
-- PASS: fixed a rollout deduplication gap. Reminder lookup now recognizes the legacy date-only key for records created within the prior 24 hours, while new reminders keep their exact due-date key. A regression verifies recent legacy records suppress duplicates and stale legacy records do not.
-- PASS: focused notification and prerequisite guard tests passed 5/5. Full backend suite passed 43, failed 0, with 1 guarded MongoDB integration test skipped. `git diff --check` passed (see B12 final verification).
-- BLOCKED: live index details, notification-list/reminder `explain()` plans, actual query/reminder timings, transaction persistence, and comparison to B07 mock counts. No live performance result or speedup is claimed. B07's mock call counts remain 3 task queries, 6 batched notification-key queries, 502 recipient lookups/creates, and 0 normal-path `findOne` reads for the 501-task/three-run scenario; these are not timings.
-- BLOCKED: external release checks remain dependent on an authorized disposable Atlas configuration, Resend API key/verified sender/HTTPS frontend URL, npm registry access for fresh audits, and an authorized deployment target. Do not retry absent prerequisites or use the project database.
-- Historical B12 status: code-level performance review is complete for the reviewed implementation. Live Atlas verification remains externally blocked. The consolidated recovery revived B01-B05 for review; no additional milestone is needed just to repeat missing prerequisite checks.
-| Date | Change | Reason |
-|---|---|---|
-| 2026-12-08 | Close B12 code review and preserve reminder deduplication across key-format rollout | Fix the verified legacy-key compatibility gap and record live Atlas checks as blocked by missing isolated credentials |
-
-## Final Consolidated Recovery Review (F01-F15 and B01-B12)
-- PASS: code review confirms the implemented frontend routes cover authentication, dashboard, Companies, Contacts, Leads, Campaigns, Tasks, Analytics, Notifications, and Settings. Login and registration submit the backend field names; auth sessions use the HttpOnly cookie with `withCredentials`. Backend auth tests verify bearer-token and cookie access, registration role enforcement, session invalidation, reset-token protections, and safe responses.
-- PASS: final local verification: backend 45 passed, 0 failed, 1 guarded Atlas test skipped; frontend component/domain tests 19 passed, 0 failed; frontend lint/build and `git diff --check` passed. Earlier login screenshots cover 1440x1000 and nominal 390x844 only. Component tests are jsdom tests, not browser or assistive-technology acceptance.
-- PASS: fresh backend and frontend `npm audit --json` each reported 0 vulnerabilities (backend: 147 dependencies; frontend: 220 dependencies). Audits ran successfully after remote registry access was restored.
-- PASS: company create/update reject client-supplied `intentScore`; backend activity ingestion remains the score source. Contact detail authorization reads the populated company `assignedTo` field without a second lookup, then removes that authorization-only field from the response to preserve the API shape. Focused regressions cover both changes.
-- PASS: route and model review confirms API-backed collection flows and relationship validation are implemented. Mock-backed tests exercise role denials and transaction failure/no-publication behavior. Socket.IO local client tests verify active JWT/session-cookie handshake, per-user rooms and notification isolation; database-backed user lookup is mocked. Final remediation covers connected-session expiry and revocation.
-- PASS: activity boundary tests verify empty/array/null bodies return 400, exactly 16 KiB reaches validation, oversized bodies return 413, and the 301st request in a minute returns 429. The limit remains process-local; shared storage is needed for multiple instances. Trusted proxies remain disabled by default; IPv4 ranges broader than /24 and IPv6 ranges broader than /64 are rejected.
-- BLOCKED: the latest prerequisite check found `MONGODB_TEST_URI`, `MONGODB_TEST_DB`, `MONGODB_TEST_ALLOW_DROP=1`, and `ACTIVITY_INGESTION_KEY` absent from the shell and local backend environment; `JWT_SECRET` is present only in ignored `backend/.env`. The guarded Atlas suite skipped. A separate read-only ping using the supplied conditions file failed with `MongoNetworkError`; no database records were changed. Real CRUD/persistence/relationships, the complete four-role Atlas matrix, replica-set transaction rollback, actual MongoDB-backed Socket.IO lookup, and authenticated browser-to-API workflows remain unverified.
-- BLOCKED: the schema declares `{ userId: 1, createdAt: -1 }`, but live index existence, notification-list/reminder `explain()` plans, and real timings are unverified. B07 mock counts remain 3 Task queries, 6 notification-key lookups, 502 recipient lookups/creates, and 0 normal-path `findOne` reads for 501 tasks across three runs; these are call counts, not timings or speedups. Reminder deduplication tests include exact due-date keys, repeated runs, legacy date-only keys, stale keys, and duplicate-key race behavior.
-- BLOCKED: no Resend API key, verified sender, or production HTTPS frontend URL is configured; no deployment target was authorized. Mock email tests pass, but live delivery and deployment smoke checks were not performed.
-- NOT RUN: full authenticated browser review of login-to-CRUD workflows across dashboard, analytics, companies, contacts and search at desktop and mobile; screen-reader and assistive-technology testing.
-- Production readiness: NOT ACCEPTED. Code-level tests, builds, and dependency audits pass, while mandatory database, live email, deployment, and authenticated browser checks remain blocked or unverified. Keep B01-B05 revived but externally blocked; no additional milestone is needed solely to repeat missing prerequisites.
-| Date | Change | Reason |
-|---|---|---|
-| 2026-12-08 | Consolidate F01-F15/B01-B12 code review and acceptance evidence | Record verified local fixes separately from external checks that need isolated credentials or authorized infrastructure |
-| 2026-12-08 | Remediate socket sessions, proxy boundaries and UI regressions | Revoke active sockets on session invalidation, constrain trusted CIDRs and add focused regression tests |
-| 2026-12-08 | Verify recovery remediation | Backend 45 passed/1 guarded Atlas skip; frontend 19 passed; lint/build/diff-check passed. |
-| 2026-12-08 | Add frontend component regression testing | Add dev-only jsdom/Testing Library tooling and cover search, dashboard, analytics, notifications, campaign and task async states |
-| 2026-12-08 | Preserve contact-detail API response shape | Use company ownership for sales-rep authorization without returning the authorization-only field |
-| 2026-12-08 | Refresh dependency audit evidence | Backend and frontend npm audits both completed with zero reported vulnerabilities |

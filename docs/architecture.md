@@ -6,8 +6,8 @@ MarketPulse uses a React frontend, an Express and Node.js backend, and MongoDB t
 - React.js is the implemented frontend, built with Vite.
 - Express.js exposes REST APIs in `backend/routes/`.
 - Mongoose models in `backend/models/` represent users, companies, contacts, leads, activities, campaigns, tasks, and notifications.
-- MongoDB Atlas is used for development. `backend/.env` contains its private connection string; keep credentials private. A production Atlas target and isolated test user/database are not configured.
-- `MONGODB_URI` is the preferred database environment variable. `MONGO_URI` remains supported only for compatibility with existing local configuration.
+- MongoDB is configured through `MONGODB_URI` in the ignored `backend/.env`; keep credentials private. Production hosting configuration remains pending.
+- `backend/app.js` connects Mongoose directly using `MONGODB_URI`. `backend/server.js` waits for that connection before opening the HTTP listener; a connection failure stops startup.
 - Local CORS origins default to port `5173` and can be overridden with `CORS_ORIGIN`.
 - JWT middleware protects account routes.
 - Socket.IO delivers notifications to JWT-authenticated user rooms.
@@ -38,7 +38,6 @@ The browser owns presentation and navigation. The backend owns validation, autho
 ## Proposed Folder Structure
 ```text
 backend/
-  config/
   controllers/
   middleware/
   models/
@@ -89,7 +88,7 @@ docs/
 
 ```
 backend/
-├── config/db.js
+├── app.js (direct Mongoose connection and Express routes)
 ├── models/
 ├── controllers/
 │   ├── authController.js
@@ -119,8 +118,6 @@ backend/
 ├── utils/
 │   ├── generateToken.js
 │   ├── seedAdmin.js
-│   └── seedDemo.js
-├── app.js
 ├── server.js
 ├── .env
 └── .env.example
@@ -151,6 +148,12 @@ backend/
 - **Reason:** The project uses Mongoose and needs a managed MongoDB environment for deployed use.
 - **Alternatives:** A local MongoDB server or a relational database.
 - **Trade-offs:** MongoDB Atlas requires network and credential configuration; local development is simpler with a local URI.
+
+### Single Mongoose Connection
+- **Decision:** The Express app exposes one direct `mongoose.connect()` call in `backend/app.js`; the server awaits it before listening.
+- **Reason:** Keep connection setup visible and avoid a separate connection manager.
+- **Environment:** Configure `MONGODB_URI` in the ignored `backend/.env`; never place its value in documentation.
+- **Retained database modules:** Mongoose models, controllers, routes, database availability middleware, and application CRUD tests remain. The dedicated Atlas acceptance harness and its test-only configuration were removed.
 
 ### Backend-Only Intent Scoring
 - **Decision:** Calculate intent scores only in backend services.

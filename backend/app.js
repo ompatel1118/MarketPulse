@@ -75,4 +75,17 @@ app.use((req, res, next) => {
 
 app.use(errorHandler);
 
+app.connectToDatabase = async () => {
+  const mongoUri = process.env.MONGODB_URI;
+  if (!mongoUri) throw new Error('MongoDB configuration is missing. Set MONGODB_URI in backend/.env.');
+  if (mongoose.connection.readyState === 1) return;
+  if (mongoose.connection.readyState === 2) {
+    await mongoose.connection.asPromise();
+    return;
+  }
+
+  await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
+  console.log('MongoDB connected');
+};
+
 module.exports = app;

@@ -20,7 +20,7 @@ Create the initial MERN project structure and verify that both applications can 
 ## Expected Outcome
 - Backend dependencies are installable with `npm install`.
 - Frontend dependencies are installable with `npm install`.
-- Backend starts when `MONGO_URI` and `JWT_SECRET` are available.
+- Backend connects using `MONGODB_URI` and starts listening only after MongoDB connects.
 - Frontend is reachable through Vite.
 - Project documentation identifies setup and environment requirements.
 

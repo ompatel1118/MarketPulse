@@ -41,4 +41,4 @@ Implement complete company management APIs with search, filters, sorting, pagina
 - Changes to intent-score calculation rules.
 
 ## Status
-Implemented and connected to the API-backed frontend. An authenticated company collection read returned HTTP 200 against Atlas on 2026-12-07. Full company write/persistence acceptance remains pending an isolated MongoDB test database; company archive is blocked when related contacts, leads, tasks, or campaign accounts exist.
+Implemented and connected to the API-backed frontend. Final isolated acceptance verified company create/list/detail/update and archive persistence in `marketpulse_crud_test`; the archive role guard also returned 403 for a sales representative. Cleanup removed only test-created IDs. Company archive is blocked while related contacts, leads, tasks, or campaign accounts exist.

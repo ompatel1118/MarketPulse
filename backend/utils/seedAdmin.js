@@ -2,7 +2,7 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
-const connectDB = require('../config/db');
+const app = require('../app');
 const User = require('../models/User');
 
 const seedAdmin = async () => {
@@ -18,7 +18,7 @@ const seedAdmin = async () => {
       throw new Error('ADMIN_PASSWORD must be at least 6 characters');
     }
 
-    await connectDB();
+    await app.connectToDatabase();
 
     const normalizedEmail = email.toLowerCase().trim();
     const existingUser = await User.findOne({ email: normalizedEmail });

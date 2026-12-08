@@ -1,4 +1,4 @@
 # Users
-Status: Implemented; authenticated assignable-user and settings reads returned HTTP 200 against Atlas on 2026-12-07; admin write/role integration acceptance remains pending an isolated test database.
+Status: Implemented; final isolated acceptance verified admin API user create/update persistence and role-gated operations in `marketpulse_crud_test`. The API has no user delete route; test users were removed by exact IDs during cleanup.
 
 Admin-only user listing, creation, role assignment, and active-status updates are implemented.

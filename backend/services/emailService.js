@@ -7,16 +7,20 @@ const sendPasswordResetEmail = async ({ email, resetUrl }) => {
   let response;
   try {
     response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from,
-      to: [email],
-      subject: 'Reset your MarketPulse password',
-      html: `<p>Use this link to reset your password. It expires in one hour.</p><p><a href="${resetUrl}">Reset password</a></p>`
-    })
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from,
+        to: [email],
+        subject: 'Reset your MarketPulse password',
+        html: `<p>Use this link to reset your password. It expires in one hour.</p><p><a href="${resetUrl}">Reset password</a></p>`
+      }),
+      signal: AbortSignal.timeout(8_000)
     });
-  } catch {
+  } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      return { sent: false, reason: 'provider_timeout' };
+    }
     return { sent: false, reason: 'provider_unavailable' };
   }
   if (!response.ok) {

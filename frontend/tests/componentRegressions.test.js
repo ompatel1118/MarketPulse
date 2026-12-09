@@ -2,11 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import React, { createElement as h } from 'react'
 import { MemoryRouter, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { api, deferred, loadComponent } from './componentHarness.js'
 
-const [GlobalSearchModule, DashboardModule, AnalyticsModule, CampaignModule, NotificationsModule, TasksModule, TaskDetailModule, AuthContextModule] = await Promise.all([
+const [GlobalSearchModule, DashboardModule, AnalyticsModule, CampaignModule, NotificationsModule, TasksModule, TaskDetailModule, AuthContextModule, AuthProviderModule, ProtectedRouteModule, LoginModule] = await Promise.all([
   loadComponent('/src/components/GlobalSearch.jsx'),
   loadComponent('/src/pages/DashboardPage.jsx'),
   loadComponent('/src/pages/AnalyticsPage.jsx'),
@@ -15,6 +15,9 @@ const [GlobalSearchModule, DashboardModule, AnalyticsModule, CampaignModule, Not
   loadComponent('/src/pages/TasksPage.jsx'),
   loadComponent('/src/pages/TaskDetailPage.jsx'),
   loadComponent('/src/context/authContext.js'),
+  loadComponent('/src/context/AuthContext.jsx'),
+  loadComponent('/src/routes/ProtectedRoute.jsx'),
+  loadComponent('/src/pages/auth/LoginPage.jsx'),
 ])
 
 const GlobalSearch = GlobalSearchModule.default
@@ -25,6 +28,9 @@ const NotificationsPage = NotificationsModule.default
 const TasksPage = TasksModule.default
 const TaskDetailPage = TaskDetailModule.default
 const AuthContext = AuthContextModule.default
+const AuthProvider = AuthProviderModule.AuthProvider
+const ProtectedRoute = ProtectedRouteModule.default
+const LoginPage = LoginModule.default
 const response = (data) => ({ data })
 const listResponse = (data = []) => response({ data, totalPages: 1 })
 const metrics = (companies) => ({
@@ -33,10 +39,74 @@ const metrics = (companies) => ({
 })
 const dashboardData = { conversionRate: 0, revenuePipeline: 0, convertedLeads: 0, activeCampaigns: 0, chartData: { companiesByIndustry: [], campaignPerformance: [], highIntentCompanies: [] } }
 
+test('shared API client keeps cookie auth and aborts requests after a bounded wait', () => {
+  assert.equal(api.defaults.withCredentials, true)
+  assert.equal(api.defaults.timeout, 15_000)
+})
+
 function LocationProbe() {
   const location = useLocation()
   return h('output', { 'data-testid': 'current-location' }, location.pathname)
 }
+
+function AuthHarness() {
+  return h(MemoryRouter, { initialEntries: ['/private'] },
+    h(AuthProvider, null,
+      h(LocationProbe),
+      h(Routes, null,
+        h(Route, { path: '/login', element: h(LoginPage) }),
+        h(Route, { element: h(ProtectedRoute) }, h(Route, { path: '/private', element: h('h1', null, 'Private workspace') }))
+      )
+    )
+  )
+}
+
+test('AuthProvider shows session loading, restores an authenticated session, and handles session expiration', async () => {
+  api.get = async (endpoint) => {
+    assert.equal(endpoint, '/api/auth/me')
+    return response({ user: { _id: 'user-1', role: 'sales_rep', name: 'Avery' } })
+  }
+  render(h(AuthHarness))
+  assert.ok(screen.getByText('Checking your session'))
+  await screen.findByRole('heading', { name: 'Private workspace' })
+  assert.equal(JSON.parse(sessionStorage.getItem('marketpulse_user'))._id, 'user-1')
+
+  act(() => window.dispatchEvent(new CustomEvent('marketpulse:session-expired')))
+  await waitFor(() => assert.equal(screen.getByTestId('current-location').textContent, '/login'))
+  assert.equal(sessionStorage.getItem('marketpulse_user'), null)
+})
+
+test('Login validates required fields, shows request errors, and navigates after a successful request', async () => {
+  const user = userEvent.setup()
+  const pendingLogin = deferred()
+  let loginAttempts = 0
+  const login = (email, password, remember) => {
+    assert.deepEqual([email, password, remember], ['rep@example.com', 'secret-password', true])
+    loginAttempts += 1
+    return loginAttempts === 1 ? pendingLogin.promise : Promise.resolve({ _id: 'user-1', role: 'sales_rep' })
+  }
+  render(h(AuthContext.Provider, { value: { login } }, h(MemoryRouter, { initialEntries: ['/login'] },
+    h(LocationProbe), h(Routes, null,
+      h(Route, { path: '/login', element: h(LoginPage) }),
+      h(Route, { path: '/dashboard', element: h('h1', null, 'Dashboard') })
+    )
+  )))
+
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+  assert.ok(screen.getByText('Enter your work email.'))
+  assert.ok(screen.getByText('Enter your password.'))
+  await user.type(screen.getByRole('textbox', { name: 'Work email' }), 'rep@example.com')
+  await user.type(screen.getByLabelText('Password'), 'secret-password')
+  await user.click(screen.getByRole('checkbox', { name: /keep me signed in/i }))
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+  assert.ok(await screen.findByRole('button', { name: 'Signing in…' }))
+  pendingLogin.reject(Object.assign(new Error('offline'), { response: { data: { message: 'Sign in service unavailable' } } }))
+  assert.ok(await screen.findByRole('alert'))
+  assert.equal(screen.getByRole('alert').textContent, 'Sign in service unavailable')
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+  await screen.findByRole('heading', { name: 'Dashboard' })
+  assert.equal(screen.getByTestId('current-location').textContent, '/dashboard')
+})
 
 function SearchHarness() {
   return h(MemoryRouter, { initialEntries: ['/'] }, h(React.Fragment, null, h(GlobalSearch), h(LocationProbe)))

@@ -205,6 +205,7 @@ test('login, logout tokenVersion invalidation, and protected route checks', asyn
     body: { email: 'rep@example.com', password: 'SecretPass1!' },
   });
   assert.equal(loginRes.status, 200);
+  assert.equal(loginRes.headers.get('cache-control'), 'no-store');
   assert.equal(loginRes.data.user.password, undefined);
   const token = loginRes.data.token;
 
@@ -257,6 +258,7 @@ test('forgot-password hashes reset token with expiry and reset-password rotates 
     body: { email: 'reset@example.com' },
   });
   assert.equal(forgotRes.status, 200);
+  assert.equal(forgotRes.headers.get('cache-control'), 'no-store');
   assert.ok(forgotRes.data.developmentResetUrl);
   assert.equal(forgotRes.data.passwordResetTokenHash, undefined);
   assert.ok(userDoc.passwordResetTokenHash);

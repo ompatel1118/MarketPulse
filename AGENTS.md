@@ -85,11 +85,11 @@ MarketPulse/
 │   ├── routes/ (auth, companies, contacts, leads, activities, campaigns, tasks, notifications, users, analytics)
 │   ├── services/ (email, intent score, notifications, Socket.IO)
 │   ├── tests/ (mock-backed API/security/domain regression suites)
-│   ├── utils/ (admin seed, auth, pagination, validation)
+│   ├── utils/ (admin/demo seeds, auth, pagination, validation)
 │   ├── app.js
 │   └── server.js
 ├── frontend/
-├── docs/
+├── docs/ (architecture, tasks, production-readiness register, email and security assessments)
 ├── README.md
 └── AGENTS.md
 ```
@@ -122,14 +122,38 @@ admin, sales_manager, sales_rep, marketing_manager
 - [x] Live API validation returned HTTP 400 for a client-set intent score, malformed contact email, invalid lead status, and reversed campaign dates.
 - [x] Live Socket.IO test passed DB-backed authentication, per-user room isolation, token-version revocation disconnect, and revoked-token rejection; temporary users were deleted by exact ID.
 - [x] Notification compound index exists. Read-only explains ran for notification list, reminder task range, and reminder dedupe reads. The cleaned isolated database had no matching records; each explain returned/examined zero documents. Ten list reads measured 12.435–15.717 ms client wall time (median 13.853 ms). B07's 501-task benchmark is mock call counts only (3 task queries, 6 key lookups, 502 recipient lookups/creates, no normal-path `findOne`); there is no latency comparison.
-- [x] Backend regression: 41 passed; 61 backend JavaScript files passed syntax checks. Frontend: 19 tests passed; lint and production build passed. Backend and frontend npm audits both reported zero vulnerabilities.
+- [x] 2026-12-09 fresh online npm audits reported zero vulnerabilities (backend 147 dependency entries; frontend 220); the earlier restricted-network EACCES attempts were superseded by this successful audit.
 - [x] Simulated unreachable local MongoDB startup exited 1 with `ECONNREFUSED`; port 55127 remained closed.
 - [x] 2026-12-08 Chrome DevTools browser acceptance used only the process-local `MONGODB_TEST_URI` override for `marketpulse_crud_test`. Admin, Sales Manager, Sales Representative, and Marketing Manager signed in. Browser CRUD passed for contacts/leads (create, list, update, delete), campaign (create, read, update, archive), and task (create, read, update, delete); task company/contact/lead/campaign links appeared in the list. Sales Representative campaign management controls were absent and the create API returned 403.
 - [x] Companies error recovery passed: Chrome DevTools fulfilled `GET /api/companies` with a temporary local 503; the page showed its error state. After interception removal and Retry, the real endpoint returned 200 and `/api/health` reported connected. This was a synthetic browser response, not a backend-generated 503.
 - [x] Browser-run test accounts and records were removed by exact IDs from `marketpulse_crud_test`. Final users/companies/contacts/leads/campaigns/tasks/campaignAccounts counts were zero; the three pre-existing notifications remained.
 - [ ] The earlier real HTTP 503 remains unexplained: none occurred in the latest run. `databaseAvailability` returns 503 when Mongoose is disconnected, but no historical request or connection logs exist to prove that was the cause.
-- [ ] Live Resend delivery and staging smoke test remain blocked. Current environment lacks `EMAIL_API_KEY`, `EMAIL_FROM`, and `FRONTEND_URL`; a verified sender and explicitly designated test recipient are also required. No staging URL, workflow, or access is configured.
-- [x] Latest regression checks: backend 41 passed; frontend 19 passed; frontend lint and production build passed. npm audit could not be rerun because outbound access to the npm registry is unavailable; the previous 2026-12-07 audits reported zero vulnerabilities.
+- [ ] Live Resend delivery and staging smoke test remain blocked. `EMAIL_API_KEY` and `FRONTEND_URL` are absent; `EMAIL_FROM` is present but provider verification is unknown. A designated test inbox and explicit permission to send are required. No staging URL, workflow, or access is configured.
+- [x] 2026-12-09 auth component tests cover session loading, `/api/auth/me` restoration, session expiration, login validation, request failure, and successful login navigation. No dependencies were added.
+- [x] 2026-12-09 regressions: backend 41 passed; frontend 21 passed; frontend lint and production build passed.
+- [x] 2026-12-09 isolated live Atlas acceptance used only `MONGODB_TEST_URI` and confirmed `marketpulse_crud_test`; scoped company/contact/lead/campaign/account/task/notification workflows, role denial, database rollback, DB-authenticated Socket.IO notification delivery/revocation, compound notification and dedupe indexes, and exact-ID cleanup passed. One initial archive check correctly returned a dependency conflict while the campaign target existed; removing that target first allowed archival.
+- [x] 2026-12-09 read-only execution plans selected `userId_1_createdAt_-1`, `dueDate_1`, and `dedupeKey_1`. Ten real query samples had client-observed median latencies of 18.822 ms (notification list), 15.759 ms (due-task range), and 14.502 ms (dedupe lookup); due-task and dedupe datasets were empty.
+- [ ] Full browser acceptance requested in the recovery plan was not rerun in this session. The 2026-12-08 browser run covered scoped CRUD and role checks; registration, login, dashboard, notification UI, logout/expiry, and responsive/error-state coverage is not complete as a single browser pass.
+- [x] Fresh registry-backed security audit completed on 2026-12-09 with zero vulnerabilities for backend (147 entries) and frontend (220 entries).
+- [ ] Security review is partial. Login/registration return a bearer token in JSON and also set an HttpOnly cookie; decide the intended browser/API token contract before changing compatibility behavior.
+- [ ] No staging or production hosting target is configured in the repository; deployment state and staging smoke checks remain unverified.
+- [ ] Current production configuration fails validation: missing `ACTIVITY_INGESTION_KEY`, `CORS_ORIGIN`, `FRONTEND_URL`, and `EMAIL_API_KEY`; the configured JWT secret is shorter than 32 characters. `EMAIL_FROM` exists but is unverified.
+- [x] 2026-12-09 configuration investigation confirmed `MONGODB_URI` is the unconditional backend startup setting; production additionally enforces Mongo URI syntax, JWT/activity keys of at least 32 characters, HTTPS frontend/CORS origins, and email key/sender. The production validator reports the five current gaps by name; no secret values were printed or changed.
+- [x] 2026-12-09 npm registry investigation: initial sandbox calls failed with OS `EACCES`; authorized online audits later completed successfully with zero vulnerabilities (backend 147, frontend 220). No dependency changes were needed.
+- [x] 2026-12-09 infrastructure cleanup: removed obsolete provider-specific project references. No application code, package manifests/locks, deployment files, or database settings depend on that provider; global tools and external state were left untouched.
+- [x] 2026-12-09 inspection-only security and email assessments added at `docs/security-reliability-assessment.md` and `docs/email-integration-assessment.md`; no application logic or dependencies changed.
+- [x] 2026-12-09 repeat local verification: backend 41 passed; frontend 21 passed; frontend lint and production build passed; local API health and Vite returned HTTP 200. API health reported `database: connected`.
+- [ ] Complete end-to-end browser workflow coverage remains unverified in one fresh pass; earlier scoped role/CRUD acceptance is historical evidence only.
+- [x] Git at start: `main`, HEAD `52a3594a27f64003469129ec63a7bad5f45e0a4e`, clean, local `origin/main` tracking ref showed 0 ahead/0 behind. No commit, push, deployment, or production database writes were made.
+- [x] 2026-12-09 final hardening: backend mode validation, admin bootstrap password checks, no-store auth responses, bounded browser/email requests, graceful shutdown, production Vite API URL guard; focused regression suites added.
+- [x] 2026-12-09 final verification: backend 51 tests and frontend 22 tests passed; frontend lint/build passed; fresh online audits found 0 vulnerabilities (backend 147, frontend 220). Production-mode startup correctly rejects incomplete local configuration before DB access.
+- [x] 2026-12-09 isolated startup check: backend health returned HTTP 200 against the explicitly isolated startup-check database derived from `MONGODB_TEST_URI`; SIGINT shutdown completed. Scheduler reads were denied for the derived database name, so this verifies startup/health/shutdown only, not scheduled reminders.
+- [ ] Production remains not ready: required production configuration is incomplete, no staging/hosting target exists, no full browser pass was run in this hardening task, and email delivery/provider verification remains untested.
+- [x] Final hardening decisions: `npm start` is production-only; `npm run dev` resolves local development; frontend production builds require a non-local HTTPS `VITE_API_URL`; keep bearer token compatibility while auth responses use `Cache-Control: no-store`.
+- [x] 2026-12-09 project cleanup: removed the temporary presentation guide and deleted only verified fictional presentation record IDs from `marketpulse_crud_test` (4 companies, 4 contacts, 4 leads, 2 campaigns, 2 campaign-account links, 3 tasks, 4 notifications). Preserved two users, five older notifications, all nine collections, and indexes; exact-ID absence was verified after reconnecting.
+- [x] 2026-12-09 final isolated API health check: started the backend on an ephemeral local port with automatic index creation disabled and `MONGODB_TEST_URI` selected; `/api/health` returned HTTP 200/database connected and the server was shut down cleanly.
+- [x] 2026-12-09 added and ran `backend/utils/seedDemoData.js` against the configured `MONGODB_URI` database `test`: exact-ID read-only verification confirmed 10 companies, 12 contacts, 12 leads, 4 campaigns, 8 campaign targets, 12 tasks, 12 activities, and 6 notifications. The seed is insert-only, refuses production and any database other than `test`, uses existing active users, and creates no demo credentials.
+- The detailed task register and verification criteria are in `docs/production-readiness-register.md`.
 
 ## Decisions & Conventions
 - Backend uses CommonJS. `backend/app.js` owns the sole server-process `mongoose.connect()` call and reads `MONGODB_URI`; do not add a connection manager or test-only database framework.
@@ -139,12 +163,13 @@ admin, sales_manager, sales_rep, marketing_manager
 - `trustedProxyConfig.js` and `validateProductionEnvironment.js` serve proxy security and general production checks; they are not MongoDB connection managers.
 - The application URI's database target is not a test target and must never be used for acceptance writes. The separately configured `MONGODB_TEST_URI` targets `marketpulse_crud_test`; live test writes require verifying that exact database before each test run.
 - Live acceptance uses existing routes/controllers/models and temporary inline scripts; do not add a MongoDB test framework, connection abstraction, or configuration file. Clean only IDs created by the run; never drop a database or collection.
+- `backend/utils/seedDemoData.js` is an explicit local demo-data operation. It uses only `MONGODB_URI`, requires development mode and the resolved database name `test`, inserts deterministic IDs with `$setOnInsert`, and assigns records to existing active users; it never creates fixed-credential demo accounts or deletes/overwrites records.
 - Never print, overwrite, or commit `backend/.env`, passwords, tokens, or connection URIs. When a user authorizes local environment use, parse only the required URI in memory and display sanitized connection metadata.
 
 ## Known Issues
-- Live authenticated Chrome CRUD and role checks passed on the isolated test database as recorded above. The earlier real 503 still lacks historical evidence; live test-recipient email and staging smoke checks remain unverified. Backend mock tests do not replace the live API/database acceptance evidence above.
-- The isolated acceptance database contained no records matching the query-plan check after exact-ID cleanup, so query plans show zero examined data and do not establish production-scale performance. B07 mock call counts are not latency benchmarks.
-- Live Resend verification needs `EMAIL_API_KEY`, verified `EMAIL_FROM`, HTTPS `FRONTEND_URL`, and an explicitly designated test recipient. Staging verification needs an authorized staging URL and access.
+- The previous real HTTP 503 remains unexplained; no historical request or connection logs exist. Browser acceptance in this session was not rerun.
+- Atlas acceptance now has fresh scoped CRUD and authorization evidence. Query-plan data was small: the due-task and dedupe queries returned no rows. Reported timings are client-observed and do not establish production-scale performance. B07 mock call counts remain non-latency evidence.
+- Live Resend verification needs `EMAIL_API_KEY`, a provider-verified `EMAIL_FROM`, HTTPS `FRONTEND_URL`, a designated test inbox, and explicit permission to send. Staging verification needs an authorized staging URL and access.
 
 
 
@@ -162,13 +187,13 @@ F01-F09 phase notes below this point record their historical state at the end of
 
 
 
-## B04 Progress Addendum
+## B04 Progress Addendum (historical state before 2026-12-09)
 - [x] API bearer-token and session-cookie authentication tests pass; notification-write failure is simulated to confirm the transaction abort path does not publish events.
 - [ ] Real replica-set rollback, Mongo persistence, DB-backed Socket.IO, and browser-to-API acceptance were not reverified; the database-writing acceptance suite has been removed.
 
 
 
-## B06 Progress Addendum
+## B06 Progress Addendum (historical state before 2026-12-09)
 - [x] Backend performance review removed the task reminder scheduler's per-task notification existence read and added a compound `{ userId: 1, createdAt: -1 }` notification index. Regression coverage passes; backend suite: 40 passed, 0 failed, 1 guarded Atlas test skipped.
 - [ ] Query-plan/latency measurements and Atlas index-build verification were not run; no measured performance gain is claimed. Existing task summary queries were retained.
 - Decisions: notification list reads filter on `userId` and sort by `createdAt` descending, so keep the compound index. Task due reminders use the unique `dedupeKey` index for idempotency instead of a preliminary read per task.

@@ -9,6 +9,7 @@ const isHttpsUrl = (value) => {
 
 const validateProductionEnvironment = (env = process.env) => {
   const errors = [];
+  if (env.NODE_ENV !== 'production') errors.push('NODE_ENV must be production');
   for (const name of ['MONGODB_URI', 'JWT_SECRET', 'ACTIVITY_INGESTION_KEY', 'CORS_ORIGIN', 'FRONTEND_URL', 'EMAIL_API_KEY', 'EMAIL_FROM']) {
     if (!env[name]?.trim()) errors.push(`${name} is required`);
   }

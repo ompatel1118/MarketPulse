@@ -61,3 +61,17 @@ test('password reset email reports provider HTTP and network failures without ex
     reason: 'provider_unavailable'
   });
 });
+
+test('password reset email applies a bounded provider timeout without exposing the reset link', async (t) => {
+  withEmailConfig(t, { EMAIL_API_KEY: 'test-provider-key', EMAIL_FROM: 'reset@example.test' });
+  let configuredTimeout;
+  t.mock.method(AbortSignal, 'timeout', (milliseconds) => {
+    configuredTimeout = milliseconds;
+    return new AbortController().signal;
+  });
+  t.mock.method(global, 'fetch', async () => { throw new DOMException('Timed out', 'TimeoutError'); });
+
+  const result = await sendPasswordResetEmail({ email: 'person@example.test', resetUrl: 'https://app.example.test/reset-password?token=secret-token' });
+  assert.deepEqual(result, { sent: false, reason: 'provider_timeout' });
+  assert.equal(configuredTimeout, 8_000);
+});

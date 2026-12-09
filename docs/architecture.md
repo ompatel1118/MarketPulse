@@ -6,7 +6,7 @@ MarketPulse uses a React frontend, an Express and Node.js backend, and MongoDB t
 - React.js is the implemented frontend, built with Vite.
 - Express.js exposes REST APIs in `backend/routes/`.
 - Mongoose models in `backend/models/` represent users, companies, contacts, leads, activities, campaigns, tasks, and notifications.
-- MongoDB is configured through `MONGODB_URI` in the ignored `backend/.env`; keep credentials private. Production hosting configuration remains pending.
+- MongoDB is configured through `MONGODB_URI` in the ignored `backend/.env`; keep credentials private. Local development can use a replica-set database; the production database target remains unselected.
 - `backend/app.js` connects Mongoose directly using `MONGODB_URI`. `backend/server.js` waits for that connection before opening the HTTP listener; a connection failure stops startup.
 - Local CORS origins default to port `5173` and can be overridden with `CORS_ORIGIN`.
 - JWT middleware protects account routes.
@@ -82,7 +82,7 @@ docs/
 - Define production CORS origins and frontend deployment URLs.
 - Decide whether JWT storage will remain browser-based or move to a more restrictive token strategy.
 - Define notification retention and cleanup behavior.
-- Define whether activity ingestion should be public, signed, or API-key protected in production.
+- Configure a unique activity-ingestion key in the deployment secret store and restrict its use to the authorized ingestion client.
 
 ## Current Backend Structure
 
@@ -143,11 +143,11 @@ backend/
 - **Alternatives:** Native ES modules or a TypeScript setup.
 - **Trade-offs:** CommonJS differs from browser ES module syntax but keeps the backend consistent.
 
-### MongoDB Atlas
-- **Decision:** Use MongoDB as the database, with MongoDB Atlas as the intended hosted deployment.
-- **Reason:** The project uses Mongoose and needs a managed MongoDB environment for deployed use.
-- **Alternatives:** A local MongoDB server or a relational database.
-- **Trade-offs:** MongoDB Atlas requires network and credential configuration; local development is simpler with a local URI.
+### MongoDB
+- **Decision:** Use MongoDB through Mongoose. Development and production connection targets are configured with `MONGODB_URI`.
+- **Reason:** The application models and transaction-based workflows use MongoDB.
+- **Alternatives:** A local replica set or a managed MongoDB cluster; no production database provider has been selected.
+- **Trade-offs:** Hosted MongoDB requires network and credential configuration; local development is simpler with a local replica-set URI.
 
 ### Single Mongoose Connection
 - **Decision:** The Express app exposes one direct `mongoose.connect()` call in `backend/app.js`; the server awaits it before listening.

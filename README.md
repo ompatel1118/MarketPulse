@@ -9,7 +9,7 @@ MarketPulse is a MERN-based B2B sales and marketing intelligence application. It
 ## Problem Statement
 Sales and marketing teams often store prospect information across separate tools and cannot quickly identify which accounts are ready for follow-up. MarketPulse provides one workspace for account data, engagement signals, lead progress, campaign targets, and team tasks.
 
-## Assessment Features
+## Application Features
 - JWT authentication and role-based authorization.
 - Company, contact, lead, activity, campaign, task, notification, and user management.
 - Backend intent-score calculation from tracked activities.
@@ -23,7 +23,7 @@ Sales and marketing teams often store prospect information across separate tools
 - Git.
 - A modern browser.
 
-## Planned Installation
+## Installation
 ```bash
 git clone <repository-url>
 cd MarketPulse
@@ -37,20 +37,21 @@ npm install
 ```
 
 Set the required values in `backend/.env` before starting the servers.
+If `backend/.env` already exists, keep it and edit only the settings you intend to change; do not replace it with the template.
 
-## Planned Running Instructions
-Start the backend:
-
-```bash
-cd backend
-npm start
-```
-
-For backend development with automatic restarts:
+## Run Locally
+Start the backend locally with automatic restarts (the `dev` script selects development mode):
 
 ```bash
 cd backend
 npm run dev
+```
+
+Start the backend in a deployment only after setting `NODE_ENV=production` and all required production values:
+
+```bash
+cd backend
+npm start
 ```
 
 Start the frontend in a separate terminal:
@@ -70,7 +71,7 @@ The API health endpoint is planned to remain at `http://localhost:5000/api/healt
 | MongoDB | Store data (companies, leads, etc.) | Database |
 | Mongoose | Define schemas for MongoDB | Backend/models |
 | React.js | Build the user interface | Frontend |
-| React Router | Handle frontend navigation and route placeholders | Frontend/src/routes |
+| React Router | Handle frontend navigation | Frontend/src/routes |
 | Tailwind CSS 4 | Provide the existing utility styling foundation alongside shared component CSS | Frontend/src |
 | Git/GitHub | Version control | Whole project |
 | Socket.IO | Real-time notifications | Backend notification rooms |
@@ -96,6 +97,9 @@ MarketPulse/
 - [Database Design](docs/database-design.md)
 - [Development Plan](docs/development-plan.md)
 - [Decision Log](docs/decisions.md)
+- [Security and Reliability Assessment](docs/security-reliability-assessment.md)
+- [Email Integration Assessment](docs/email-integration-assessment.md)
+- [Production Readiness Register](docs/production-readiness-register.md)
 - [Setup Task](docs/tasks/task-01-setup.md)
 - [Authentication Task](docs/tasks/authentication.md)
 - [Company CRUD Task](docs/tasks/companies.md)
@@ -114,22 +118,33 @@ Copy `backend/.env.example` to `backend/.env`, then set its values. Never commit
 
 | Variable | Purpose |
 |---|---|
+| `NODE_ENV` | Required by backend startup. Use `development` with `npm run dev`; `npm start` requires exactly `production`. |
 | `PORT` | Express server port; defaults to `5000` |
-| `MONGODB_URI` | MongoDB Atlas connection string |
-| `CORS_ORIGIN` | Comma-separated local/frontend origins |
-| `JWT_SECRET` | Secret used to sign authentication JWTs |
+| `MONGODB_URI` | Required for backend startup in every mode. Use a local replica-set URI for development or an approved deployment database URI. |
+| `CORS_ORIGIN` | Optional in development (defaults to the two local Vite origins); required in production as comma-separated HTTPS origins including `FRONTEND_URL`. |
+| `JWT_SECRET` | Required for authentication; production validation requires at least 32 characters. Use a unique secret and never reuse the template placeholder. |
 | `ADMIN_EMAIL` | Initial admin account email |
-| `ADMIN_PASSWORD` | Initial admin account password |
-| `FRONTEND_URL` | Frontend origin used to build reset links |
-| `EMAIL_API_KEY` | Optional email provider API key for production password reset |
-| `EMAIL_FROM` | Verified sender address for password reset emails |
+| `ADMIN_PASSWORD` | Admin bootstrap password; `npm run seed:admin` rejects the template placeholder and passwords shorter than 12 characters. Existing account passwords are not changed by the seed command. |
+| `FRONTEND_URL` | Origin used to build reset links; required in production and must be an HTTPS origin without a path. |
+| `EMAIL_API_KEY` | Optional for local development; required by production validation for password-reset delivery. |
+| `EMAIL_FROM` | Sender address used by password-reset email; required by production validation and must be verified with the provider. |
 | `EMAIL_API_URL` | Optional provider endpoint (defaults to Resend) |
-| `ACTIVITY_INGESTION_KEY` | Key required by the public activity ingestion endpoint |
+| `ACTIVITY_INGESTION_KEY` | Key required by the public activity ingestion endpoint; production validation requires at least 32 characters. |
 | `TRUST_PROXY_CIDRS` | Optional comma-separated IPs/CIDRs for the exact reverse proxies in front of the backend; unset means forwarded IP headers are ignored |
 
-The frontend accepts `VITE_API_URL` in `frontend/.env` to override the API base URL; otherwise it uses `http://localhost:5000`.
+### Configuration details
 
-For production, set `NODE_ENV=production`, `MONGODB_URI`, a strong unique `JWT_SECRET`, the exact deployed frontend origin in `CORS_ORIGIN`, `FRONTEND_URL`, and a strong `ACTIVITY_INGESTION_KEY`. Set `VITE_API_URL` before building the frontend. HTTPS is required for production session cookies. Configure `EMAIL_API_KEY` and `EMAIL_FROM` to enable password-reset delivery. Supply secrets through the deployment platform's secret store; never copy `.env` into a deployment artifact.
+- `MONGODB_URI` (backend/app.js): required in development and production. Use `mongodb://` for a local replica-set URI or `mongodb+srv://` for a managed MongoDB cluster. Activity ingestion uses transactions, so a standalone MongoDB process is insufficient. Keep credentials in the ignored `.env` or an authorized secret store. `MONGODB_TEST_URI` is only for isolated tests and must target the exact test database.
+- `JWT_SECRET` (backend/utils/generateToken.js, backend/middleware/authMiddleware.js): signs and verifies login tokens. Production requires at least 32 characters; generate a unique random value and never reuse an example value.
+- `ACTIVITY_INGESTION_KEY` (backend/controllers/activityController.js): sent in the `x-activity-key` header to `POST /api/activities`; production requires at least 32 characters. Provide it only to the authorized activity-ingestion client.
+- `CORS_ORIGIN` (backend/app.js): comma-separated origin URLs with no paths. In production use HTTPS origins and include the exact `FRONTEND_URL` origin.
+- `FRONTEND_URL` (backend/controllers/authController.js): used to construct password-reset links; production requires an HTTPS origin without a path.
+- `EMAIL_API_KEY`, `EMAIL_FROM`, and optional `EMAIL_API_URL` (backend/services/emailService.js): used only for password-reset messages. The current default is the Resend email API. Create a provider API key, verify the sender domain/address with that provider, then set the key and verified sender in the deployment secret store. Keep `EMAIL_API_URL` unset to use the current default or set it to a trusted HTTPS-compatible endpoint. Do not send a test message until an inbox and send approval are authorized.
+- `VITE_API_URL` (frontend/src/services/api.js): set before the frontend production build to the HTTPS API origin, for example `https://api.your-domain.example`. The example host is a placeholder; production builds reject localhost and non-HTTPS URLs.
+
+The frontend accepts `VITE_API_URL` in `frontend/.env` to override the API base URL; otherwise it uses `http://localhost:5000` during development. A production build fails unless `VITE_API_URL` is a non-local HTTPS API origin. `MONGODB_URI` is required for backend startup in all modes. Use `MONGODB_TEST_URI` only for an explicitly isolated database test, after verifying its database name. `JWT_SECRET` signs authentication tokens. Production startup requires `NODE_ENV=production` and validates configuration before connecting. `npm run dev` is the local development command; `npm start` is production-only. All `.env.example` values are placeholders, not credentials. Never overwrite an existing local `.env`.
+
+For production, set `NODE_ENV=production`, `MONGODB_URI`, a unique `JWT_SECRET` of at least 32 characters, the exact deployed frontend HTTPS origin in both `CORS_ORIGIN` and `FRONTEND_URL`, an `ACTIVITY_INGESTION_KEY` of at least 32 characters, `EMAIL_API_KEY`, and a provider-verified `EMAIL_FROM`. The current production validator requires email settings at startup. Set a non-local HTTPS `VITE_API_URL` before the frontend build. HTTPS is required for production session cookies. Supply secrets through the deployment platform's secret store; never copy `.env` into a deployment artifact.
 
 Authentication requests are throttled per process: registration and password-reset requests allow 5 per IP per 15 minutes; login and reset submissions allow 10 per IP per 15 minutes. Excess requests receive HTTP 429 with `Retry-After`. Buckets are held in a bounded in-memory map, so limits reset on restart and are not shared across backend instances. Run one backend instance or add a shared store before scaling horizontally. Express ignores forwarded IP headers by default. When a reverse proxy is used, set `TRUST_PROXY_CIDRS` to the exact proxy IPs/CIDRs; do not use `true`, wildcards, or ranges that include untrusted clients. The proxy must replace incoming forwarded-IP headers, and the backend should not be reachable around that proxy. An unset or invalid setting cannot enable forwarded-IP trust.
 
@@ -140,7 +155,7 @@ Activity ingestion accepts JSON objects up to 16 KiB (the general API parser is 
 ## Database Models
 The application uses MongoDB collections through Mongoose. See [Database Design](docs/database-design.md) for fields, relationships, indexes, validation, and unresolved decisions.
 
-MongoDB uses one Mongoose connection call in `backend/app.js`, configured by `MONGODB_URI` in `backend/.env`. `backend/server.js` starts the HTTP and Socket.IO listeners only after the connection succeeds; startup exits with a clear error if connection fails. The models, CRUD controllers/routes, and database availability middleware remain. The dedicated Atlas acceptance harness and test-only database safety/configuration files have been removed. Existing project data was not altered as part of this cleanup.
+MongoDB uses one Mongoose connection call in `backend/app.js`, configured by `MONGODB_URI` in `backend/.env`. `backend/server.js` starts the HTTP and Socket.IO listeners only after the connection succeeds; startup exits with a clear error if connection fails. The models, CRUD controllers/routes, and database availability middleware remain. The dedicated live-acceptance harness was removed; automated backend tests mock database operations. On 2026-12-09, temporary presentation records were removed from verified isolated database `marketpulse_crud_test` by exact IDs. Collections, indexes, two user records, and five older acceptance notifications were preserved. No application or production database was used.
 
 - `backend/models/User.js` stores sales and marketing users, including their role and active status.
 - `backend/models/Company.js` stores company details, sales status, intent score, and the assigned user.
@@ -155,11 +170,11 @@ MongoDB uses one Mongoose connection call in `backend/app.js`, configured by `MO
 ## How to Run
 1. Open the `backend/` folder.
 2. Copy `.env.example` to `.env` and set `MONGODB_URI` and `JWT_SECRET`.
-3. Run `npm start`, or use `npm run dev` for Nodemon.
+3. Run `npm run dev` for local development. In deployments, set `NODE_ENV=production` and all required values before running `npm start`.
 4. Check the API health endpoint at `http://localhost:5000/api/health`.
 5. Start the frontend with `npm run dev`.
 
-The API reads `PORT` and `MONGODB_URI` from `backend/.env` and uses port `5000` when no port is configured. Verify `/api/health` reports `database: connected` before using database-backed routes.
+The API reads `PORT` and `MONGODB_URI` from `backend/.env` and uses port `5000` when no port is configured. Verify `/api/health` reports `database: connected` before using database-backed routes. The backend stops its reminder timer, Socket.IO, HTTP listener, and MongoDB connection on SIGINT/SIGTERM.
 
 To create or update the admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env`, then run:
 
@@ -168,6 +183,8 @@ cd backend
 npm run seed:admin
 ```
 
+To add fictional records for a product demo, first ensure `MONGODB_URI` resolves to the intended development database named `test` and that an active user exists. In PowerShell, run `$env:NODE_ENV='development'; npm run seed:demo` from `backend/` (this sets the mode only for that command). The command is additive and repeatable: it inserts fixed-ID companies, contacts, leads, activities, campaigns, campaign targets, tasks, and notifications without overwriting existing records or creating login accounts. It refuses production mode and any database whose name is not `test`. Seeded companies, contacts, and opportunities are fictional; no real customer data is included.
+
 Company APIs are available under `/api/companies` and require a Bearer token.
 
 ## API Overview
@@ -175,7 +192,7 @@ Company APIs are available under `/api/companies` and require a Bearer token.
 - `/api/companies` — company CRUD and archive
 - `/api/contacts` — contact CRUD and search
 - `/api/leads` — lead CRUD, notes, assignment, and status changes
-- `/api/activities` — public demo events and protected activity history
+- `/api/activities` — API-key-protected activity ingestion and protected activity history
 - `/api/campaigns` — campaign CRUD, targets, launch, and analytics
 - `/api/tasks` — task CRUD and completion
 - `/api/notifications` — own notifications and read state
@@ -191,21 +208,21 @@ cd backend && npm test
 cd ../frontend && npm run lint && npm test && npm run build
 ```
 
-The automated tests use Node's built-in test runner. Frontend tests preload jsdom from `tests/setup.js`; focused React component tests use React Testing Library and user-event, loading actual JSX modules through the Vite SSR module loader. Backend endpoint tests mock Mongoose calls; they verify request behavior, validation, and authorization, but do not prove live MongoDB persistence. No database-writing integration suite is included.
+The automated tests use Node's built-in test runner. Frontend tests preload jsdom from `tests/setup.js`; focused React component tests use React Testing Library and user-event, loading actual JSX modules through the Vite SSR module loader. Backend endpoint tests mock Mongoose calls; they verify request behavior, validation, and authorization, but do not prove live MongoDB persistence. No permanent database-writing integration suite is included. A production frontend build requires a valid HTTPS `VITE_API_URL`; use an authorized deployment API origin rather than a placeholder.
 
 
 
 Chrome headless responsive review opened the authenticated dashboard at 1440px, 900px, and 390px. The document and body did not overflow horizontally. The 390px review found and fixed an overflow in the mobile authentication layout; the corrected page measures 390px wide at a 390px viewport. No project-database writes were made for browser review.
 
-Password reset has provider-mocked coverage for the default Resend endpoint and bearer/payload format, missing credentials, HTTP failure, network failure, generic production responses, hashed/expiring/one-use reset tokens, and the frontend `/reset-password` screen. The screen rendered in headless Chrome; the reset controller/API behaviors are automated. No live email was sent. `EMAIL_API_KEY`, `EMAIL_FROM`, and `FRONTEND_URL` are absent from the current backend environment. Production requires a valid Resend API key, provider-verified sender address, and the deployed HTTPS frontend origin; `EMAIL_API_URL` is optional and defaults to `https://api.resend.com/emails`.
+Password reset has provider-mocked coverage for the default Resend endpoint and bearer/payload format, missing credentials, HTTP failure, network failure, provider timeout, generic production responses, hashed/expiring/one-use reset tokens, and the frontend `/reset-password` screen. The screen rendered in headless Chrome; the reset controller/API behaviors are automated. No live email was sent. Production requires a valid provider key, provider-verified sender address, and deployed HTTPS frontend origin; `EMAIL_API_URL` is optional and defaults to `https://api.resend.com/emails`.
 
-Backend startup now validates production configuration before opening the listener: `MONGODB_URI`, a `JWT_SECRET` and `ACTIVITY_INGESTION_KEY` of at least 32 characters, HTTPS-only `CORS_ORIGIN` containing the `FRONTEND_URL` origin, an HTTPS origin `FRONTEND_URL`, `EMAIL_API_KEY`, and `EMAIL_FROM`. If supplied, `EMAIL_API_URL` must use HTTPS. `VITE_API_URL` remains a frontend build-time setting. A production-mode startup check against the current local configuration correctly stopped before opening a listener; it reported missing `ACTIVITY_INGESTION_KEY`, `CORS_ORIGIN`, `FRONTEND_URL`, `EMAIL_API_KEY`, and `EMAIL_FROM`, plus a too-short `JWT_SECRET`.
+Backend startup now requires an explicit runtime mode: `npm start` requires `NODE_ENV=production`, and `npm run dev` is the local development entry point. Production validation runs before a database connection and checks `MONGODB_URI`, `JWT_SECRET` and `ACTIVITY_INGESTION_KEY` lengths, HTTPS CORS/frontend origins, email key/sender, and an optional HTTPS email endpoint. The latest production-start check failed before opening a listener because `ACTIVITY_INGESTION_KEY`, `CORS_ORIGIN`, `FRONTEND_URL`, and `EMAIL_API_KEY` were missing and `JWT_SECRET` was below the 32-character minimum. No secret values were printed or changed.
 
-Network probing confirmed TCP/443 to `registry.npmjs.org` is unavailable, so npm audit was not retried and current audit status remains unverified. Prior 2026-12-07 audits recorded zero vulnerabilities, as noted above. Deployment remains target-neutral; no hosting target is configured or authorized, and no external infrastructure was changed.
+Fresh online `npm audit` checks completed on 2026-12-09: backend 0 vulnerabilities across 147 dependency entries; frontend 0 across 220. An earlier restricted-network attempt was blocked with OS `EACCES`; no dependency updates were needed. Deployment remains target-neutral; no hosting target is configured or authorized, and no external infrastructure was changed.
 
 Full npm audits on 2026-12-07 reported zero vulnerabilities after applying compatible overrides for frontend Socket.IO `ws` and backend `nodemon`'s `minimatch` dependencies.
 
-Production password-reset email is not active until `EMAIL_API_KEY` and `EMAIL_FROM` are configured. Development mode may return a development-only reset URL for local use. The repository no longer includes a database-writing integration harness; do not use the application database for destructive acceptance checks.
+Production password-reset email is not active until `EMAIL_API_KEY`, a provider-verified `EMAIL_FROM`, and `FRONTEND_URL` are configured. The development-only reset URL is never returned in production mode; authentication responses use `Cache-Control: no-store`. The repository no longer includes a permanent database-writing integration harness; isolated live acceptance uses temporary scripts and exact-ID cleanup. Never use the application database for acceptance writes.
 
 ## Deployment Readiness
 
@@ -218,9 +235,11 @@ No deployment or external infrastructure was changed in F11. The repository is p
 5. Check `GET /api/health` for HTTP 200 and `database: connected`, then verify login, cookie behavior, and password-reset delivery on the deployed host.
 6. Run backend/frontend tests and npm audits in CI. Never point destructive tests at the project database.
 
-F11 remains open for live email delivery and staging smoke testing. Authenticated browser workflows have since been verified against the isolated `marketpulse_crud_test` database; backend mock tests remain a separate regression layer.
+Live password-reset delivery and staging smoke testing remain open. A complete fresh browser workflow pass is also outstanding; the scoped isolated browser/API checks above are historical evidence, and backend mock tests remain a separate regression layer.
 
-## Final Acceptance Evidence (2026-12-08)
+## Prior Acceptance Evidence (2026-12-08)
+
+This section records the previous run. Current statuses and fresh evidence are in [the consolidated readiness register](docs/production-readiness-register.md).
 
 - Live database access used only `MONGODB_TEST_URI`; the parsed database name and connected Mongoose database were both exactly `marketpulse_crud_test`. Read-only ping succeeded. No production URI was used.
 - A one-off HTTP acceptance run passed 37 checks for company, contact, lead, campaign/account, task, notification, activity, role, relationship, rollback, and reconnect persistence behavior. Follow-up live route checks passed user create/update, contact/lead/task delete, campaign/company archive, and role denial for company archive. An injected notification insert failure in the activity route returned HTTP 500 and MongoDB rolled back both the activity and company score update.
@@ -228,14 +247,23 @@ F11 remains open for live email delivery and staging smoke testing. Authenticate
 - Cleanup removed only the run's tracked test IDs; exact-ID verification passed. No database, collection, or unrelated record was dropped or reset.
 - Live Socket.IO verification passed database-backed user authentication, per-user room isolation, token-version revocation disconnect, and rejection of a revoked token. The two temporary users were deleted by exact ID.
 - The notification compound index `{ userId: 1, createdAt: -1 }` exists. Read-only `explain('executionStats')` ran for notification list, due-task range, and reminder dedupe-key queries. The isolated database was empty after cleanup: each plan returned 0 documents and examined 0 keys/documents. Ten notification-list queries measured 12.435–15.717 ms, median 13.853 ms (client-observed wall time, not server execution time). B07's 501-task mock benchmark recorded 3 Task queries, 6 notification-key lookups, 502 recipient lookups/creates, and 0 normal-path `findOne` reads; those counts are not comparable latency measurements.
-- Backend tests: 41 passed, 0 failed; 61 backend JavaScript files passed `node --check`. Frontend tests: 19 passed, 0 failed; `npm.cmd run lint` and `npm.cmd run build` passed. The last backend and frontend npm audits ran on 2026-12-07 and reported 0 vulnerabilities; they were not rerun in this restricted-network session.
+- Backend tests: 41 passed, 0 failed; 61 backend JavaScript files passed `node --check`. At that time frontend tests: 19 passed, 0 failed; lint and build passed. The 2026-12-07 online dependency audits reported 0 vulnerabilities.
 - Safe startup was checked with a deliberately unreachable local MongoDB endpoint: startup exited 1 with `ECONNREFUSED`, and port 55127 remained closed. No listener was opened before database connection success.
 - On 2026-12-08, Chrome 158 was started with a local DevTools Protocol endpoint. The Admin, Sales Manager, Sales Representative, and Marketing Manager signed in through the browser. Contacts and leads completed create/list/update/delete flows; campaigns completed create/read/update/archive; tasks completed create/read/update/delete. The task list displayed its company, contact, lead, and campaign relationships. The Sales Representative had no campaign management controls and a protected campaign-create request returned 403.
 - The same browser run injected a temporary DevTools-only HTTP 503 for `GET /api/companies`, displayed the Companies error state, removed the interception, and clicked Retry. The real request returned 200 and `/api/health` reported the database connected. This proves UI recovery, not a backend-generated 503. No genuine backend 503 occurred during the run; its prior cause remains unknown. The database availability middleware returns 503 when Mongoose is not connected, but historical logs are unavailable to establish whether that condition caused the earlier response.
 - Browser test records and accounts were removed from `marketpulse_crud_test` by exact IDs. Final counts were zero for users, companies, contacts, leads, campaigns, tasks, and campaign accounts; the three pre-existing notifications were preserved.
 - Backend tests: 41 passed. Frontend tests: 19 passed. Frontend lint and production build passed. These regressions supplement, but do not replace, the browser and live database evidence above.
-- Live email delivery remains unverified: `EMAIL_API_KEY`, `EMAIL_FROM`, and `FRONTEND_URL` are absent. It also requires a provider-verified sender and an explicitly designated test recipient. Staging remains unverified because no staging URL, hosting workflow, or access configuration exists. npm audit could not be rerun because outbound access to `registry.npmjs.org` is unavailable; the prior 2026-12-07 audits reported zero vulnerabilities.
+- Live email delivery remains unverified. Current environment details and required inputs are in the consolidated register. Staging and current registry-backed audit status were not verified in that run.
 - No application code changed during this acceptance. MarketPulse is **not fully accepted** until live test-recipient email delivery and staging smoke testing are verified; the cause of the earlier real 503 also remains unconfirmed.
+
+## Consolidated Recovery Review (2026-12-09)
+
+- Added two meaningful React component tests for `/api/auth/me` session loading/restoration/expiration and login validation, server failure, retry, and successful navigation. No dependencies were added.
+- Frontend tests now report 21 passed; `npm.cmd run lint` and `npm.cmd run build` pass. Backend tests report 41 passed.
+- Fresh isolated Atlas checks used only `MONGODB_TEST_URI`, verified the connected database name `marketpulse_crud_test`, passed scoped HTTP CRUD/authorization checks, transaction rollback, database-authenticated Socket.IO delivery/revocation, index verification, and exact-ID cleanup. One initial check correctly hit the company archive guard while a campaign target remained; removing the target first allowed campaign/company archival.
+- `explain('executionStats')` used real reads. Notification list selected the compound user/date index; reminder due-date used `dueDate_1`; dedupe lookup used `dedupeKey_1`. Ten actual client-observed reads each measured medians of 18.822 ms (notifications), 15.759 ms (due-task range), and 14.502 ms (dedupe). The due-task and dedupe datasets were empty, so these numbers are not production-scale benchmarks.
+- Production configuration still fails locally; live email, complete browser acceptance, and staging remain blocked or unverified. Fresh online audits completed with zero findings. See [the task register](docs/production-readiness-register.md) for current dependencies and acceptance criteria.
+- Worktree before these edits was clean on `main`, commit `52a3594`; local `origin/main` tracking refs showed no ahead/behind commits. No commit, push, deployment, or production write was made.
 
 ## Authentication API
 
@@ -284,7 +312,7 @@ Protected routes:
 - Sandbox comparison: Node SRV/TXT returned `ETIMEOUT` after 22.165 s and Node `dns.lookup` returned `ENOTFOUND`; Windows `Resolve-DnsName` resolved three SRV records (299 ms) and one TXT record (20 ms). TCP probes to Atlas 27017 and public HTTPS 443 returned `SocketError.AccessDenied`. This identifies the prior failure as sandbox network policy, not an Atlas allowlist or application defect.
 - `npm.cmd start` inside the restricted sandbox exited with code 1 at the 15-second watchdog; port 5000 was not listening. The listener is only created after connection succeeds.
 - Isolated test URI was present and verified; live acceptance evidence is recorded above. No application database writes were made.
-- Latest regression: backend 41 passed; frontend 19 passed; frontend lint/build passed; 61 backend JS syntax checks and `git diff --check` passed. npm audits reported zero vulnerabilities.
+- Historical F10 regression: backend 41 passed; frontend 19 passed; frontend lint/build passed; 61 backend JS syntax checks and `git diff --check` passed. Current final hardening results are summarized in the latest section above and readiness register.
 
 ### MongoDB connectivity commands and evidence
 Diagnostics used a temporary `node -` script that loaded `MONGODB_URI` in memory, printed only the URI scheme/host (never credentials), and independently timed Node `dns.Resolver.resolveSrv()` and `resolveTxt()`. Windows DNS was checked with `Resolve-DnsName -Type SRV/TXT -QuickTimeout`. TCP handshakes used PowerShell `.NET TcpClient.BeginConnect()` for each SRV target on port 27017 and public controls on port 443. The read-only MongoDB probe used `mongoose.connect()` followed only by `mongoose.connection.db.admin().ping()`. The app-health probe called `app.connectToDatabase()` and `GET /api/health` on an ephemeral loopback listener; it did not start the due-task notification scheduler.
@@ -347,7 +375,7 @@ No isolated test database settings are present in the shell or `backend/.env`. T
 - `/contacts/:contactId` displays contact information, status, notes, company industry/location, and clearly labeled illustrative interactions. Contact rows link to company details; company detail contact lists now link back to contact details.
 - Add/edit forms collect first and last name, job title, email, phone, company, location, status, and notes. Required fields and email format are validated inline; phone is optional and validates common international/national characters. Delete requires confirmation. Local changes update the in-memory list and data-derived KPIs; they reset on full reload.
 - `frontend/src/data/contactsData.js` derives fictional contact profiles from F06 company examples and stores relationships by stable `companyId`. `frontend/src/layouts/SalesDataLayout.jsx` owns shared in-memory company/contact state so local company edits, additions, and removals are reflected in contact selection and related views. A missing company displays a safe fallback. Company deletion does not cascade to contacts.
-- All contact names, addresses, companies, dates, phone numbers, and interactions are illustrative demo content. F07 makes no API, MongoDB, authentication, or Socket.IO requests. No dependency was added.
+- Contact names, addresses, companies, dates, phone numbers, and interactions in the F07 local preview are fictional sample content. The frontend preview uses no API, MongoDB, authentication, or Socket.IO requests. No dependency was added.
 - Files created: `frontend/src/data/contactsData.js`, `frontend/src/utils/contactUtils.js`, `frontend/src/layouts/SalesDataLayout.jsx`, `frontend/src/layouts/ContactManagementLayout.jsx`, `frontend/src/components/contacts/ContactForm.jsx`, `frontend/src/pages/ContactsPage.jsx`, and `frontend/src/pages/ContactDetailPage.jsx`.
 - Files modified: `frontend/src/App.css`, `frontend/src/routes/AppRoutes.jsx`, `frontend/src/routes/navigation.js`, `frontend/src/layouts/Topbar.jsx`, `frontend/src/layouts/Sidebar.jsx`, `frontend/src/layouts/CompanyManagementLayout.jsx`, and `frontend/src/pages/CompanyDetailPage.jsx`.
 - `npm.cmd run lint` passes without warnings; `npm.cmd run build` passes (668 modules, 349.02 kB main JS and 481.64 kB lazy dashboard charts, no chunk warning).
@@ -360,7 +388,7 @@ No isolated test database settings are present in the shell or `backend/.env`. T
 - Lead details show company/contact references, status history, notes, illustrative activity, and intent category. Missing relationships show a readable fallback.
 - New files: `frontend/src/data/leadOptions.js`, `frontend/src/data/leadsData.js`, `frontend/src/utils/leadUtils.js`, `frontend/src/layouts/LeadManagementLayout.jsx`, `frontend/src/components/leads/LeadForm.jsx`, `frontend/src/pages/LeadsPage.jsx`, and `frontend/src/pages/LeadDetailPage.jsx`.
 - Updated files: `frontend/src/layouts/SalesDataLayout.jsx`, `frontend/src/routes/AppRoutes.jsx`, `frontend/src/routes/navigation.js`, and `frontend/src/App.css`.
-- Demo leads reference shared company/contact IDs and reset on full page reload along with local edits. Their scores are calculated from fictional activity events in the frontend as an illustrative preview only; production intent scoring remains a backend responsibility. No API, authentication, MongoDB, or Socket.IO calls were added, and no dependency was installed.
+- Sample leads reference shared company/contact IDs and reset on full page reload along with local edits. Their preview scores are calculated from fictional activity events in the frontend; production intent scoring remains a backend responsibility. No API, authentication, MongoDB, or Socket.IO calls were added, and no dependency was installed.
 - Verification: `npm.cmd run lint` and `npm.cmd run build` pass. Headless Edge checked lead create/edit/delete, validation, company/contact selection, status update, detail/history, keyboard Escape, page-level overflow, and contained table scrolling at desktop/tablet/mobile widths. F01–F07 routes were revisited; no `/api/` requests occurred. The project has no automated frontend test runner.
 
 
@@ -371,7 +399,7 @@ The earlier Fast Refresh lint warning and Recharts chunk-size warning were fixed
 - `/campaigns` provides illustrative summary cards, search, status and industry filters, sorting, reset, pagination, local create/edit/delete, and campaign status changes. `/campaigns/:campaignId` shows criteria, date range, stable company-ID associations, account status, status history, and activity history.
 - Campaign records follow the existing Campaign model fields; linked target companies are maintained as CampaignAccount-style records. Missing company references are handled safely. Campaign form validation checks required fields, supported statuses/sizes, score bounds, date order, and valid company references.
 - Data and edits are frontend-only, in memory, clearly illustrative, and reset on reload. No campaign is launched or sent. No dependency, API, auth, MongoDB, or Socket.IO request was added.
-- F08 recovery: demo lead intent scores are now calculated from the fictional activity entries using the documented event weights and 100-point cap. This is a frontend preview for sample records only; production intent scoring stays backend-owned.
+- F08 recovery: sample lead preview scores are calculated from fictional activity entries using the documented event weights and 100-point cap. This is a frontend preview for sample records only; production intent scoring stays backend-owned.
 - Files created: `frontend/src/data/campaignOptions.js`, `frontend/src/data/campaignsData.js`, `frontend/src/utils/campaignUtils.js`, `frontend/src/layouts/CampaignManagementLayout.jsx`, `frontend/src/components/campaigns/CampaignForm.jsx`, `frontend/src/pages/CampaignsPage.jsx`, and `frontend/src/pages/CampaignDetailPage.jsx`.
 - Files updated: `frontend/src/utils/leadUtils.js`, `frontend/src/data/leadsData.js`, `frontend/src/pages/LeadDetailPage.jsx`, `frontend/src/layouts/SalesDataLayout.jsx`, `frontend/src/routes/AppRoutes.jsx`, `frontend/src/routes/navigation.js`, `frontend/src/layouts/Sidebar.jsx`, `frontend/src/layouts/Topbar.jsx`, and `frontend/src/App.css`.
 - Existing Edge checks verified campaign totals, filters, pagination, create/date validation, local status/edit/delete flows, details, account status, and intent-score calculations. The frontend has no automated test runner. F09 did not verify Atlas; a later 2026-12-05 check confirmed connectivity and reconciled the historical reports.
@@ -380,6 +408,9 @@ The earlier Fast Refresh lint warning and Recharts chunk-size warning were fixed
 ## Changelog
 | Date | Change | Reason |
 |---|---|---|
+| 2026-12-09 | Add guarded, repeatable local demo data seeding | Populate dashboard and CRM modules with fictional records while avoiding fixed demo credentials and protecting other databases |
+| 2026-12-09 | Remove presentation-only guide and exact-ID demo records from the isolated test database | Return to regular development and deployment preparation while preserving application functionality and fixtures |
+| 2026-12-09 | Harden runtime mode, auth responses, admin bootstrap, request timeouts, shutdown, and production frontend configuration | Fail closed on mode/configuration mistakes and bound local service behavior before deployment review |
 | 2026-12-08 | Complete authenticated browser CRUD and Retry verification | Record role-based Chrome workflows and isolated database cleanup; distinguish the injected UI 503 from the still-unexplained historical backend response |
 | 2026-12-08 | Review existing CRUD routes and safe acceptance prerequisites | Record supported operations and authorization while preventing writes to the application database |
 | 2026-12-08 | Diagnose MongoDB network access in and outside the sandbox | Prove the prior SRV/TCP failure was sandbox policy; verify Atlas with a read-only ping and app health request |
@@ -480,8 +511,10 @@ No paused frontend tasks were listed in the reviewed project notes. The existing
 | 2026-12-07 | Harden F11 final acceptance paths | Reject unsafe/partial integration configuration, test reset-email failure paths, and validate required production settings before startup |
 | 2026-12-07 | Block demo seeding in production | Prevent predictable demo credentials and role fixtures from being created or reactivated in production; make seed failures visible to automation |
 | 2026-12-07 | Harden API abuse and failure paths | Throttle authentication routes, bound MongoDB pagination, reject malformed auth bodies, and surface failed notification/task/campaign reads |
+| 2026-12-09 | Add auth component coverage and refresh production-readiness evidence | Verify frontend auth states and run scoped isolated Atlas CRUD, rollback, Socket.IO, index, and real query checks; record external blockers |
+| 2026-12-09 | Assess infrastructure, email, security, and reliability | Remove obsolete provider-specific project references and document inspection findings without changing application behavior or external infrastructure |
 
-F11 remains open for live email delivery and authorized hosting smoke tests. The earlier MongoDB persistence suite was removed during the connection cleanup; persisted CRUD was not reverified in this pass.
+F11 remains open for live email delivery and authorized hosting smoke tests. The earlier 2026-12-08 note recorded that the removed permanent MongoDB suite had not been rerun in that pass; scoped live CRUD was verified on 2026-12-09 as recorded above.
 
 ## B03 Verification and Changelog
 - PASS: focused live Socket.IO test validates active JWT/session-cookie handshakes, rejects missing/invalid/inactive/stale sessions, isolates user rooms, and confirms recipient-only notification delivery. User lookup is mocked; Atlas-backed delivery is unverified.

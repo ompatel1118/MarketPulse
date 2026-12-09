@@ -1,22 +1,27 @@
-require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
+if (require.main === module) {
+  require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
+}
 
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const app = require('../app');
 const User = require('../models/User');
 
+const validateAdminCredentials = (email, password) => {
+  if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
+    throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD must be set in backend/.env');
+  }
+  if (password.length < 12 || password.trim().toLowerCase() === 'change_this_password') {
+    throw new Error('ADMIN_PASSWORD must be at least 12 characters and must not be the template placeholder');
+  }
+};
+
 const seedAdmin = async () => {
   try {
     const email = process.env.ADMIN_EMAIL;
     const password = process.env.ADMIN_PASSWORD;
 
-    if (!email || !password) {
-      throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD must be set in backend/.env');
-    }
-
-    if (password.length < 6) {
-      throw new Error('ADMIN_PASSWORD must be at least 6 characters');
-    }
+    validateAdminCredentials(email, password);
 
     await app.connectToDatabase();
 
@@ -47,4 +52,6 @@ const seedAdmin = async () => {
   }
 };
 
-seedAdmin();
+if (require.main === module) seedAdmin();
+
+module.exports = { seedAdmin, validateAdminCredentials };

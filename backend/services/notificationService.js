@@ -4,6 +4,8 @@ const Task = require('../models/Task');
 const User = require('../models/User');
 
 let io;
+let dueTaskCheckTimer;
+let dueTaskCheckInFlight;
 
 const setNotificationSocket = (socketServer) => {
   io = socketServer;
@@ -89,10 +91,24 @@ const checkDueTasks = async () => {
   }
 };
 
-const startTaskDueCheck = () => {
-  checkDueTasks();
-  const timer = setInterval(checkDueTasks, 60 * 60 * 1000);
-  timer.unref();
+const runDueTaskCheck = () => {
+  if (dueTaskCheckInFlight) return dueTaskCheckInFlight;
+  dueTaskCheckInFlight = checkDueTasks().finally(() => { dueTaskCheckInFlight = null; });
+  return dueTaskCheckInFlight;
 };
 
-module.exports = { createNotification, publishNotification, setNotificationSocket, checkDueTasks, startTaskDueCheck };
+const startTaskDueCheck = () => {
+  if (dueTaskCheckTimer) return dueTaskCheckTimer;
+  runDueTaskCheck();
+  dueTaskCheckTimer = setInterval(runDueTaskCheck, 60 * 60 * 1000);
+  dueTaskCheckTimer.unref();
+  return dueTaskCheckTimer;
+};
+
+const stopTaskDueCheck = async () => {
+  if (dueTaskCheckTimer) clearInterval(dueTaskCheckTimer);
+  dueTaskCheckTimer = undefined;
+  if (dueTaskCheckInFlight) await dueTaskCheckInFlight;
+};
+
+module.exports = { createNotification, publishNotification, setNotificationSocket, checkDueTasks, startTaskDueCheck, stopTaskDueCheck };

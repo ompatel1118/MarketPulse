@@ -14,6 +14,11 @@ const createAuthRateLimit = require('../middleware/authRateLimit');
 const requireObjectBody = require('../middleware/requireObjectBody');
 
 const router = express.Router();
+
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 const registerLimit = createAuthRateLimit({ limit: 5, windowMs: 15 * 60 * 1000 });
 const loginLimit = createAuthRateLimit({ limit: 10, windowMs: 15 * 60 * 1000 });
 const resetRequestLimit = createAuthRateLimit({ limit: 5, windowMs: 15 * 60 * 1000 });

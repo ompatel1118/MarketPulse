@@ -89,6 +89,8 @@ MarketPulse/
 │   ├── app.js
 │   └── server.js
 ├── frontend/
+│   └── vercel.json (SPA route fallback for Vercel)
+├── render.yaml (Render backend service blueprint; secrets are supplied outside Git)
 ├── docs/ (architecture, tasks, production-readiness register, email and security assessments)
 ├── README.md
 └── AGENTS.md
@@ -136,8 +138,10 @@ admin, sales_manager, sales_rep, marketing_manager
 - [ ] Full browser acceptance requested in the recovery plan was not rerun in this session. The 2026-12-08 browser run covered scoped CRUD and role checks; registration, login, dashboard, notification UI, logout/expiry, and responsive/error-state coverage is not complete as a single browser pass.
 - [x] Fresh registry-backed security audit completed on 2026-12-09 with zero vulnerabilities for backend (147 entries) and frontend (220 entries).
 - [ ] Security review is partial. Login/registration return a bearer token in JSON and also set an HttpOnly cookie; decide the intended browser/API token contract before changing compatibility behavior.
-- [ ] No staging or production hosting target is configured in the repository; deployment state and staging smoke checks remain unverified.
-- [ ] Current production configuration fails validation: missing `ACTIVITY_INGESTION_KEY`, `CORS_ORIGIN`, `FRONTEND_URL`, and `EMAIL_API_KEY`; the configured JWT secret is shorter than 32 characters. `EMAIL_FROM` exists but is unverified.
+- [ ] No connected Vercel/Render project or staging deployment exists yet; hosted state and smoke checks remain unverified.
+- [x] 2026-12-10 deployment configuration prepared for Vercel frontend and Render backend. The Vercel and Render account connections are not active; production MongoDB URI and email credentials are still required. Render's free plan sleeps when idle, which pauses Socket.IO and the in-process reminder scheduler.
+- [x] 2026-12-10 deployment config verification: frontend lint and production build passed with a temporary reserved HTTPS API origin; Vercel JSON parsed successfully. No live host, API, or database deployment was verified. Render YAML was manually reviewed because no YAML parser is installed.
+- [ ] Current production configuration fails validation because `CORS_ORIGIN`, `FRONTEND_URL`, and `EMAIL_API_KEY` are missing. `EMAIL_FROM` is present but provider verification is unknown; the local `MONGODB_URI` targets the development `test` database and must not be deployed.
 - [x] 2026-12-09 configuration investigation confirmed `MONGODB_URI` is the unconditional backend startup setting; production additionally enforces Mongo URI syntax, JWT/activity keys of at least 32 characters, HTTPS frontend/CORS origins, and email key/sender. The production validator reports the five current gaps by name; no secret values were printed or changed.
 - [x] 2026-12-09 npm registry investigation: initial sandbox calls failed with OS `EACCES`; authorized online audits later completed successfully with zero vulnerabilities (backend 147, frontend 220). No dependency changes were needed.
 - [x] 2026-12-09 infrastructure cleanup: removed obsolete provider-specific project references. No application code, package manifests/locks, deployment files, or database settings depend on that provider; global tools and external state were left untouched.
@@ -156,6 +160,8 @@ admin, sales_manager, sales_rep, marketing_manager
 - The detailed task register and verification criteria are in `docs/production-readiness-register.md`.
 
 ## Decisions & Conventions
+- Deploy the Vite frontend from `frontend/` on Vercel and the persistent Express/Socket.IO backend from `backend/` on Render. Keep provider secrets in their secret stores, never in `vercel.json`, `render.yaml`, or Git.
+- Use only a dedicated production MongoDB URI in Render. Never deploy the local `.env` URI for database `test` or the isolated `MONGODB_TEST_URI`.
 - Backend uses CommonJS. `backend/app.js` owns the sole server-process `mongoose.connect()` call and reads `MONGODB_URI`; do not add a connection manager or test-only database framework.
 - `backend/server.js` must await MongoDB success before opening listeners; failed connection ends startup with an error.
 - Mongoose models remain in `backend/models/`; controllers own CRUD logic and routes retain existing auth/role middleware.

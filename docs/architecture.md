@@ -11,6 +11,7 @@ MarketPulse uses a React frontend, an Express and Node.js backend, and MongoDB t
 - Local CORS origins default to port `5173` and can be overridden with `CORS_ORIGIN`.
 - JWT middleware protects account routes.
 - Socket.IO delivers notifications to JWT-authenticated user rooms.
+- Deployment uses Vercel for the static Vite frontend and Render for the persistent Express/Socket.IO backend. Render deployment settings are in the root `render.yaml`; Vercel SPA routing is in `frontend/vercel.json`.
 
 ## High-Level Architecture
 
@@ -78,7 +79,7 @@ docs/
 - Role-aware server responses and route authorization prevent unauthorized data access.
 
 ## Open Architectural Questions
-- Select and authorize the production MongoDB and application hosting targets.
+- Provision a dedicated production MongoDB database and configure provider secrets.
 - Define production CORS origins and frontend deployment URLs.
 - Decide whether JWT storage will remain browser-based or move to a more restrictive token strategy.
 - Define notification retention and cleanup behavior.

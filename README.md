@@ -218,22 +218,21 @@ Password reset has provider-mocked coverage for the default Resend endpoint and 
 
 Backend startup now requires an explicit runtime mode: `npm start` requires `NODE_ENV=production`, and `npm run dev` is the local development entry point. Production validation runs before a database connection and checks `MONGODB_URI`, `JWT_SECRET` and `ACTIVITY_INGESTION_KEY` lengths, HTTPS CORS/frontend origins, email key/sender, and an optional HTTPS email endpoint. The latest production-start check failed before opening a listener because `ACTIVITY_INGESTION_KEY`, `CORS_ORIGIN`, `FRONTEND_URL`, and `EMAIL_API_KEY` were missing and `JWT_SECRET` was below the 32-character minimum. No secret values were printed or changed.
 
-Fresh online `npm audit` checks completed on 2026-12-09: backend 0 vulnerabilities across 147 dependency entries; frontend 0 across 220. An earlier restricted-network attempt was blocked with OS `EACCES`; no dependency updates were needed. Deployment remains target-neutral; no hosting target is configured or authorized, and no external infrastructure was changed.
+Fresh online `npm audit` checks completed on 2026-12-09: backend 0 vulnerabilities across 147 dependency entries; frontend 0 across 220. An earlier restricted-network attempt was blocked with OS `EACCES`; no dependency updates were needed. Vercel and Render configuration is prepared, but account connections, production secrets, and deployment verification remain outstanding; no external infrastructure has been changed.
 
 Full npm audits on 2026-12-07 reported zero vulnerabilities after applying compatible overrides for frontend Socket.IO `ws` and backend `nodemon`'s `minimatch` dependencies.
 
 Production password-reset email is not active until `EMAIL_API_KEY`, a provider-verified `EMAIL_FROM`, and `FRONTEND_URL` are configured. The development-only reset URL is never returned in production mode; authentication responses use `Cache-Control: no-store`. The repository no longer includes a permanent database-writing integration harness; isolated live acceptance uses temporary scripts and exact-ID cleanup. Never use the application database for acceptance writes.
 
-## Deployment Readiness
+## Deployment
 
-No deployment or external infrastructure was changed in F11. The repository is prepared for target-neutral deployment, but no hosting target has been selected. Before deployment:
+The deployment configuration uses Vercel for the Vite frontend and Render for the Express, MongoDB, and Socket.IO backend. `frontend/vercel.json` routes frontend paths back to the React entry point. The root `render.yaml` defines the backend service and keeps secret values out of Git.
 
-1. Create a production MongoDB user with least-privilege access and network allowlisting.
-2. Set production environment variables listed above in the host's secret manager.
-3. Set `VITE_API_URL` before building (`cd frontend && npm run build`) and publish `frontend/dist` as static assets.
-4. Start the backend with `cd backend && npm start`; configure HTTPS, exact CORS origin, and `FRONTEND_URL`.
-5. Check `GET /api/health` for HTTP 200 and `database: connected`, then verify login, cookie behavior, and password-reset delivery on the deployed host.
-6. Run backend/frontend tests and npm audits in CI. Never point destructive tests at the project database.
+Connect the GitHub repository in both hosting accounts. Create the Vercel project first with project root `frontend`, framework preset Vite, build command `npm run build`, and output directory `dist`. Set `VITE_API_URL` temporarily to a valid HTTPS origin so the initial frontend build can complete, then record the Vercel site origin. Create the Render Blueprint and provide the exact Vercel origin for both `FRONTEND_URL` and `CORS_ORIGIN`. After Render assigns the API URL, replace Vercel's temporary `VITE_API_URL` with that API origin and redeploy the frontend.
+
+During Render Blueprint creation, provide a dedicated production `MONGODB_URI`, `CORS_ORIGIN`, `FRONTEND_URL`, `EMAIL_API_KEY`, and a provider-verified `EMAIL_FROM` through Render's secret prompts. Render generates unique production `JWT_SECRET` and `ACTIVITY_INGESTION_KEY` values. Never use `MONGODB_TEST_URI` or the local `MONGODB_URI` that targets the `test` database for deployment. The production validator also requires email settings even when password-reset delivery is not being used.
+
+The blueprint selects Render's free backend plan to avoid creating a paid service without an explicit budget. Free web services sleep after 15 minutes without inbound traffic, so Socket.IO connections drop while asleep and the in-process reminder scheduler pauses. Use an always-on paid plan if those features must run continuously; review the provider's current pricing before upgrading. Verify `GET /api/health` returns HTTP 200 and `database: connected`, then check login, cookie behavior, and the deployed API from the Vercel frontend. Do not send a live reset email without a designated inbox and explicit send approval.
 
 Live password-reset delivery and staging smoke testing remain open. A complete fresh browser workflow pass is also outstanding; the scoped isolated browser/API checks above are historical evidence, and backend mock tests remain a separate regression layer.
 
@@ -408,6 +407,7 @@ The earlier Fast Refresh lint warning and Recharts chunk-size warning were fixed
 ## Changelog
 | Date | Change | Reason |
 |---|---|---|
+| 2026-12-10 | Add Vercel SPA routing and a secret-safe Render backend blueprint | Prepare the selected two-host deployment while keeping development and test database credentials out of deployment configuration |
 | 2026-12-09 | Add guarded, repeatable local demo data seeding | Populate dashboard and CRM modules with fictional records while avoiding fixed demo credentials and protecting other databases |
 | 2026-12-09 | Remove presentation-only guide and exact-ID demo records from the isolated test database | Return to regular development and deployment preparation while preserving application functionality and fixtures |
 | 2026-12-09 | Harden runtime mode, auth responses, admin bootstrap, request timeouts, shutdown, and production frontend configuration | Fail closed on mode/configuration mistakes and bound local service behavior before deployment review |

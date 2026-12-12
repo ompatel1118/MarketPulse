@@ -15,6 +15,16 @@ MarketPulse helps sales and marketing teams manage accounts, contacts, leads, ca
 - Role-aware analytics, workspace search, and in-app notifications.
 - Input validation, bounded API requests, and protected routes.
 
+## Use the application
+
+1. Open the [live application](https://market-pulse-six-iota.vercel.app/) and create an account, or sign in with an administrator account provisioned by the project owner.
+2. Public registration creates a `sales_rep` account. Ask an administrator to assign a different role when needed; users cannot select privileged roles during registration.
+3. Add companies and their contacts, then create leads to track opportunities, ownership, notes, and pipeline status.
+4. Use tasks to assign and follow up on work. Marketing managers can organize campaigns and link target companies. Dashboard, analytics, and notifications reflect saved workspace records and assigned access.
+5. For integrations, submit engagement activity through the protected activity API. The backend calculates company intent scores; the browser does not set production scores.
+
+The application stores workspace and account data in MongoDB (see [Data model](#data-model)). Do not enter real customer information into a development or test environment.
+
 ## Technology
 
 | Layer | Tools |
@@ -26,6 +36,19 @@ MarketPulse helps sales and marketing teams manage accounts, contacts, leads, ca
 | Notifications | Socket.IO for the persistent server; authenticated polling on Vercel Functions |
 | Hosting | Vercel frontend and API; MongoDB Atlas database |
 | Tests | Node.js test runner, jsdom, React Testing Library, user-event, oxlint |
+
+### Why this stack and these choices
+
+| Choice | Why it fits this application | Trade-off or deliberate boundary |
+|---|---|---|
+| React and Vite | Build the interactive, routed workspace and produce a frontend bundle for Vercel. | The browser handles presentation; business rules and access checks remain on the API. |
+| Express REST API | Keep validation, role checks, CRM workflows, and integrations behind one JavaScript API. | The API is a separate Vercel project so it can have its own runtime configuration and secrets. |
+| MongoDB with Mongoose | Store CRM records as collections with explicit schemas and references between companies, contacts, leads, campaigns, and users. | MongoDB Atlas is managed separately from Vercel and needs a database URI and network access. |
+| Backend intent scoring | Keep production scores authoritative and derived from accepted activity records. | Activity ingestion is a protected API integration; the UI cannot submit a score directly. |
+| Cookie plus JWT authentication | Support the existing browser session cookie and bearer-token API contract. Same-origin `/api` requests keep browser cookies on the frontend origin. | Token storage and revocation need care; the project preserves both contracts for compatibility. |
+| Polling on Vercel, Socket.IO on the persistent local server | Vercel Functions serve request/response work; authenticated polling refreshes notifications there. The local Node server can keep Socket.IO connections open. | Vercel notification updates are periodic rather than instant. The scheduled reminder check is daily on the configured Hobby schedule. |
+
+These choices describe the current implementation, not a claim that alternatives such as SQL databases, server-side sessions, or persistent API hosting are unsuitable for every product.
 
 ## Architecture
 
@@ -39,6 +62,22 @@ flowchart LR
 ```
 
 Production browser requests use relative `/api` paths so either Vercel frontend alias keeps authentication cookies same-origin. The Vercel cron job runs once daily and checks tasks due in the next 48 hours. MongoDB is a separate managed service; Vercel hosts the frontend and API.
+
+## Data model
+
+MarketPulse stores operational records in these MongoDB collections. References connect the records; this table describes their application purpose, not production customer data.
+
+| Collection | What it represents | Main relationships or use |
+|---|---|---|
+| `users` | Accounts, roles, and password hashes | Own or receive assignments and notifications. Passwords are hashed and excluded from normal API responses. |
+| `companies` | Business accounts and their intent score | Assigned to users; related to contacts, leads, activities, and campaign targets. |
+| `contacts` | People at a company | References a company. |
+| `leads` | Sales opportunities and pipeline state | References a company and an assigned user. |
+| `activities` | Engagement events | References a company; accepted events feed backend intent scoring. |
+| `campaigns` | Marketing initiatives and targeting criteria | Owned by a user; linked to target companies through campaign-account records. |
+| `campaignaccounts` | A campaign-to-company link and its progress | Joins one campaign to one target company. |
+| `tasks` | Assigned follow-up work | Assigned to a user and may reference a company, contact, lead, or campaign. |
+| `notifications` | In-app updates and reminder state | Delivered to an individual user. |
 
 ## Run locally
 
@@ -164,8 +203,13 @@ AGENTS.md      Instructions for coding agents
 
 More detail: [Architecture](docs/architecture.md) | [Database design](docs/database-design.md) | [Production readiness](docs/production-readiness-register.md)
 
+## Development tool
+
+The project owner reports using [Google Antigravity](https://antigravity.google/product/antigravity-ide/) extensively during development. Antigravity is an AI-assisted development environment; it is not part of the deployed application, does not run MarketPulse in production, and is not required to install or operate the project. The repository does not record which individual changes were authored with it, so this README makes no code attribution claim.
+
 ## Changelog
 
 | Date | Change |
 |---|---|
+| 2026-12-12 | Added user workflow, data model, implementation rationale and trade-offs, and development-tool disclosure to help reviewers understand how to run and assess the project. |
 | 2026-12-12 | Replaced duplicated historical logs and stale setup details with concise, code-verified project documentation. |

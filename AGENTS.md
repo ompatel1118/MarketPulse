@@ -69,3 +69,4 @@ AGENTS.md       Coding assistant instructions
 - The production database currently has no seeded demo records. The configured Atlas principal has the broad `atlasAdmin` role; replace it with a database user restricted to `readWrite` on `marketpulse_production` before storing customer data.
 - Authentication returns a bearer token in JSON and also sets an HttpOnly cookie. Preserve this compatibility until the intended browser/API token contract is decided.
 - README and AGENTS documentation were audited and condensed on 2026-12-12; no runtime build was required for that documentation-only edit.
+- README now also explains the end-user workflow, stored collection purposes, stack trade-offs, and Antigravity's role as development tooling; exact Antigravity authorship is not asserted. Documentation-only update; no runtime build was required.

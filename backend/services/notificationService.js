@@ -45,14 +45,17 @@ const dueNotificationLookupKeys = (task, now) => {
   return [dueNotificationKey(task), `task-due:${task._id}:${today}`, `task-due:${task._id}:${yesterday}`];
 };
 
-const checkDueTasks = async () => {
-  if (mongoose.connection.readyState !== 1) return;
+const checkDueTasks = async ({ windowHours = 24, throwOnError = false } = {}) => {
+  if (mongoose.connection.readyState !== 1) {
+    if (throwOnError) throw new Error('MongoDB is unavailable for the due-task reminder check');
+    return;
+  }
   try {
     const now = new Date();
-    const in24Hours = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const dueBefore = new Date(now.getTime() + windowHours * 60 * 60 * 1000);
     const tasks = await Task.find({
       status: { $ne: 'Completed' },
-      dueDate: { $gte: now, $lte: in24Hours }
+      dueDate: { $gte: now, $lte: dueBefore }
     }).select('_id assignedTo title dueDate').lean();
 
     for (let start = 0; start < tasks.length; start += DUE_NOTIFICATION_BATCH_SIZE) {
@@ -88,6 +91,7 @@ const checkDueTasks = async () => {
     }
   } catch (error) {
     console.error('Task due notification check failed:', error.message);
+    if (throwOnError) throw error;
   }
 };
 

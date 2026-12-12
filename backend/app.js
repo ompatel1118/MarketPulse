@@ -13,10 +13,13 @@ const taskRoutes = require('./routes/taskRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const userRoutes = require('./routes/userRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
+const cronRoutes = require('./routes/cronRoutes');
 const getTrustedProxyAddresses = require('./config/trustedProxyConfig');
+const validateProductionEnvironment = require('./config/validateProductionEnvironment');
 
 const app = express();
-app.set('trust proxy', getTrustedProxyAddresses());
+let productionEnvironmentValidated = false;
+app.set('trust proxy', process.env.VERCEL === '1' ? 1 : getTrustedProxyAddresses());
 const allowedOrigins = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
   : ['http://localhost:5173', 'http://127.0.0.1:5173'];
@@ -45,6 +48,24 @@ app.use((req, res, next) => {
   next();
 });
 
+// Vercel Functions may start without a warm MongoDB connection. Reuse the
+// process-level Mongoose connection when warm, and connect before each cold
+// invocation reaches health checks or database-backed routes.
+app.use(async (req, res, next) => {
+  try {
+    if (process.env.VERCEL === '1') {
+      if (process.env.NODE_ENV === 'production' && !productionEnvironmentValidated) {
+        validateProductionEnvironment();
+        productionEnvironmentValidated = true;
+      }
+      await app.connectToDatabase();
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get('/api/health', (req, res) => {
   const databaseStates = ['disconnected', 'connected', 'connecting', 'disconnecting'];
   const database = databaseStates[mongoose.connection.readyState] || 'unknown';
@@ -56,6 +77,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api', databaseAvailability);
+app.use('/api/cron', cronRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/companies', companyRoutes);
 app.use('/api/contacts', contactRoutes);
@@ -84,7 +106,10 @@ app.connectToDatabase = async () => {
     return;
   }
 
-  await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
+  await mongoose.connect(mongoUri, {
+    serverSelectionTimeoutMS: 10000,
+    ...(process.env.VERCEL === '1' ? { maxPoolSize: 10 } : {})
+  });
   console.log('MongoDB connected');
 };
 

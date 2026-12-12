@@ -29,16 +29,7 @@ const userSchema = new mongoose.Schema(
       default: 0,
       select: false
     },
-    passwordResetTokenHash: {
-      type: String,
-      select: false
-    },
-    passwordResetExpires: {
-      type: Date,
-      select: false
-    },
     preferences: {
-      emailNotifications: { type: Boolean, default: true },
       inAppNotifications: { type: Boolean, default: true },
       timezone: { type: String, default: 'UTC', maxlength: 64 }
     },

@@ -6,19 +6,22 @@ MarketPulse uses a React frontend, an Express and Node.js backend, and MongoDB t
 - React.js is the implemented frontend, built with Vite.
 - Express.js exposes REST APIs in `backend/routes/`.
 - Mongoose models in `backend/models/` represent users, companies, contacts, leads, activities, campaigns, tasks, and notifications.
-- MongoDB is configured through `MONGODB_URI` in the ignored `backend/.env`; keep credentials private. Local development can use a replica-set database; the production database target remains unselected.
+- MongoDB is configured through `MONGODB_URI` in the ignored `backend/.env`; keep credentials private. Local development uses the separate `test` database; Vercel production uses the dedicated Atlas database `marketpulse_production`.
 - `backend/app.js` connects Mongoose directly using `MONGODB_URI`. `backend/server.js` waits for that connection before opening the HTTP listener; a connection failure stops startup.
 - Local CORS origins default to port `5173` and can be overridden with `CORS_ORIGIN`.
 - JWT middleware protects account routes.
 - Socket.IO delivers notifications to JWT-authenticated user rooms.
-- Deployment uses Vercel for the static Vite frontend and Render for the persistent Express/Socket.IO backend. Render deployment settings are in the root `render.yaml`; Vercel SPA routing is in `frontend/vercel.json`.
+- Deployment uses two Vercel projects in the same account: the static Vite frontend and the Express API as a Vercel Function. MongoDB remains a separate managed replica-set service. The existing Render blueprint remains a legacy alternative.
+- `backend/index.js` exports the Express app to Vercel. A request middleware establishes or reuses the process-level Mongoose connection before API work; local `backend/server.js` still starts the persistent HTTP/Socket.IO server.
+- Vercel's Hobby plan allows scheduled jobs once per day. The protected cron endpoint checks tasks due in the next 48 hours, while in-app notification changes are polled every 30 seconds because serverless Functions do not hold a persistent Socket.IO connection.
 
 ## High-Level Architecture
 
 ```text
 React Frontend -> Axios REST requests -> Express routes -> controllers/services
                                                     -> Mongoose -> MongoDB
-React Socket.IO client <- JWT-authenticated Socket.IO rooms <- notification service
+React polling client -> authenticated notification API -> MongoDB
+Vercel Cron -> protected reminder endpoint -> notification service
 ```
 
 The browser owns presentation and navigation. The backend owns validation, authorization, database access, and intent-score calculation.
@@ -29,7 +32,7 @@ The browser owns presentation and navigation. The backend owns validation, autho
 - React Router and `AuthContext` handle navigation and authentication state.
 - Express routes define endpoints; controllers perform request work; Mongoose models define data.
 - Centralized error middleware converts backend errors into JSON responses.
-- Socket.IO delivers real-time notifications to rooms keyed by user ID.
+- Local persistent-server runtime can deliver Socket.IO notifications to rooms keyed by user ID; the Vercel frontend polls the authenticated notification API every 30 seconds.
 
 ## Workspace Search
 - The top-bar search uses the existing authenticated company, contact, lead, and campaign list endpoints with their `search` filters. It requests two records per type and links to the corresponding detail route.
@@ -79,7 +82,7 @@ docs/
 - Role-aware server responses and route authorization prevent unauthorized data access.
 
 ## Open Architectural Questions
-- Provision a dedicated production MongoDB database and configure provider secrets.
+- Production Atlas database `marketpulse_production` is configured through a sensitive Vercel environment variable; keep the local `test` database separate.
 - Define production CORS origins and frontend deployment URLs.
 - Decide whether JWT storage will remain browser-based or move to a more restrictive token strategy.
 - Define notification retention and cleanup behavior.
@@ -147,7 +150,7 @@ backend/
 ### MongoDB
 - **Decision:** Use MongoDB through Mongoose. Development and production connection targets are configured with `MONGODB_URI`.
 - **Reason:** The application models and transaction-based workflows use MongoDB.
-- **Alternatives:** A local replica set or a managed MongoDB cluster; no production database provider has been selected.
+- **Alternatives:** A local replica set or a managed MongoDB cluster; production uses the configured Atlas cluster.
 - **Trade-offs:** Hosted MongoDB requires network and credential configuration; local development is simpler with a local replica-set URI.
 
 ### Single Mongoose Connection

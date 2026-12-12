@@ -34,10 +34,6 @@ Provide registration, login, profile access, and password-change APIs using JWT 
 - Invalid email formats return 400.
 - Protected routes require `Authorization: Bearer <token>`.
 
-## Password Recovery
-- Reset tokens use cryptographic randomness, are stored as SHA-256 hashes, expire after one hour, and are single-use.
-- Email delivery uses provider values in `backend/.env`; configure `EMAIL_API_KEY` and `EMAIL_FROM` before enabling production delivery.
-- Automated tests verify hashed token storage, expiry, reset, and session invalidation. Production delivery is not verified without provider credentials.
 
 ## Status
-Implemented. Automated tests verify registration role enforcement, hashing, safe responses, duplicate/invalid inputs, login/logout, protected routes, reset token hashing/expiry, and token invalidation. On 2026-12-07, a temporary sales representative logged in and read the profile endpoint successfully against Atlas.
+Implemented for registration, login, profile access, password change, and protected routes.

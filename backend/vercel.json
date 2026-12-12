@@ -1,0 +1,13 @@
+{
+  "functions": {
+    "index.js": {
+      "maxDuration": 30
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/task-due-check",
+      "schedule": "0 0 * * *"
+    }
+  ]
+}

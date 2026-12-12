@@ -272,7 +272,7 @@ test('notifications support read, unread, read-all, delete, and settings validat
     role: 'sales_rep',
     isActive: true,
     tokenVersion: 0,
-    preferences: { emailNotifications: true, inAppNotifications: true, timezone: 'UTC' },
+    preferences: { inAppNotifications: true, timezone: 'UTC' },
   });
   const notifDoc = wrapDoc({ _id: notifId, userId, type: 'task_assigned', message: 'Check task', isRead: false });
 
@@ -315,7 +315,7 @@ test('notifications support read, unread, read-all, delete, and settings validat
   const goodTz = await request('/api/users/me/settings', {
     method: 'PUT',
     token,
-    body: { preferences: { timezone: 'Asia/Kolkata', emailNotifications: false } },
+    body: { preferences: { timezone: 'Asia/Kolkata' } },
   });
   assert.equal(goodTz.status, 200);
   assert.equal(goodTz.data.data.preferences.timezone, 'Asia/Kolkata');

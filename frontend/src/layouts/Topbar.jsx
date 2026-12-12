@@ -6,7 +6,7 @@ import GlobalSearch from '../components/GlobalSearch'
 import { routeMetaByPath } from '../routes/navigation'
 import useAuth from '../context/useAuth'
 import api from '../services/api'
-import { connectNotificationSocket, disconnectNotificationSocket } from '../services/socket'
+import { connectNotificationPolling, disconnectNotificationPolling } from '../services/notificationPolling'
 
 const roleLabels = { admin: 'Admin', sales_manager: 'Sales manager', sales_rep: 'Sales representative', marketing_manager: 'Marketing manager' }
 
@@ -43,9 +43,11 @@ export default function Topbar({ sidebarCollapsed, mobileNavOpen, onToggleSideba
           }
         })
     }
-    loadUnread()
-    const disconnectListener = connectNotificationSocket(() => {
-      if (active) setUnreadCount((count) => count === null ? null : count + 1)
+    const disconnectListener = connectNotificationPolling(({ unreadCount: count }) => {
+      if (active) {
+        setUnreadCount(count)
+        setUnreadCountLoading(false)
+      }
     })
     const syncListener = (event) => {
       if (!active) return
@@ -122,7 +124,7 @@ export default function Topbar({ sidebarCollapsed, mobileNavOpen, onToggleSideba
           </div>
           <Link className="dropdown-item profile-menu-item" to="/profile"><Icon name="user" size={16} />My Profile</Link>
           <Link className="dropdown-item profile-menu-item" to="/settings"><Icon name="settings" size={16} />Account Settings</Link>
-          <button className="dropdown-item profile-menu-item" type="button" onClick={async () => { disconnectNotificationSocket(); await logout(); navigate('/login', { replace: true }) }}>
+          <button className="dropdown-item profile-menu-item" type="button" onClick={async () => { disconnectNotificationPolling(); await logout(); navigate('/login', { replace: true }) }}>
             <Icon name="logout" size={16} />Sign Out
           </button>
         </Dropdown>

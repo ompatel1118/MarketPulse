@@ -47,7 +47,6 @@ export default function LoginPage() {
         <PasswordField name="password" value={values.password} onChange={update} error={errors.password} required autoComplete="current-password" />
         <div className="auth-form-options">
           <label className="auth-checkbox"><input name="remember" type="checkbox" checked={values.remember} onChange={update} /> <span>Keep me signed in for 7 days</span></label>
-          <Link to="/forgot-password">Forgot password?</Link>
         </div>
         {notice && <p className="auth-notice" role="alert">{notice}</p>}
         <Button className="auth-submit" type="submit" disabled={checking} aria-busy={checking}>{checking ? 'Signing in…' : 'Sign in'}</Button>

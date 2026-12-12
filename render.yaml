@@ -18,9 +18,3 @@ services:
         generateValue: true
       - key: CORS_ORIGIN
         sync: false
-      - key: FRONTEND_URL
-        sync: false
-      - key: EMAIL_API_KEY
-        sync: false
-      - key: EMAIL_FROM
-        sync: false

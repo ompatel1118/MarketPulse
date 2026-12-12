@@ -1,17 +1,15 @@
 const bcrypt = require('bcryptjs');
-const crypto = require('crypto');
 const User = require('../models/User');
 const generateToken = require('../utils/generateToken');
 const httpError = require('../utils/httpError');
 const { clearSessionCookie, setSessionCookie } = require('../utils/authSession');
-const { sendPasswordResetEmail } = require('../services/emailService');
 const { disconnectUserSockets } = require('../services/socketServer');
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const userResponse = (user) => {
   const response = user.toObject();
-  for (const field of ['password', 'tokenVersion', 'passwordResetTokenHash', 'passwordResetExpires']) delete response[field];
+  for (const field of ['password', 'tokenVersion']) delete response[field];
   return response;
 };
 
@@ -119,48 +117,4 @@ const changePassword = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-const forgotPassword = async (req, res, next) => {
-  try {
-    validateEmail(req.body.email);
-    const now = Date.now();
-    const user = await User.findOne({ email: req.body.email.trim().toLowerCase() }).select('+passwordResetTokenHash +passwordResetExpires');
-    let developmentResetUrl;
-    if (user && user.isActive) {
-      const token = crypto.randomBytes(32).toString('hex');
-      user.passwordResetTokenHash = crypto.createHash('sha256').update(token).digest('hex');
-      user.passwordResetExpires = new Date(now + 60 * 60 * 1000);
-      await user.save();
-      const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
-      const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
-      const delivery = await sendPasswordResetEmail({ email: user.email, resetUrl });
-      if (process.env.NODE_ENV !== 'production') developmentResetUrl = resetUrl;
-      if (!delivery.sent && process.env.NODE_ENV === 'production') {
-        console.warn(`Password reset email not sent (${delivery.reason || 'provider_error'}); provider configuration is required.`);
-      }
-    }
-    res.status(200).json({
-      message: 'If an active account matches that email, password reset instructions will be sent.',
-      ...(developmentResetUrl ? { developmentResetUrl } : {})
-    });
-  } catch (error) { next(error); }
-};
-
-const resetPassword = async (req, res, next) => {
-  try {
-    const { token, password } = req.body;
-    if (typeof token !== 'string' || token.length !== 64) throw httpError(400, 'Password reset link is invalid or expired');
-    validatePassword(password);
-    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const user = await User.findOne({ passwordResetTokenHash: tokenHash, passwordResetExpires: { $gt: new Date() }, isActive: true }).select('+passwordResetTokenHash +passwordResetExpires +tokenVersion');
-    if (!user) throw httpError(400, 'Password reset link is invalid or expired');
-    user.password = await bcrypt.hash(password, 12);
-    user.passwordResetTokenHash = undefined;
-    user.passwordResetExpires = undefined;
-    user.tokenVersion += 1;
-    await user.save();
-    disconnectUserSockets(user._id);
-    res.status(200).json({ message: 'Password has been reset. Sign in with your new password.' });
-  } catch (error) { next(error); }
-};
-
-module.exports = { register, login, logout, getMe, updateProfile, changePassword, forgotPassword, resetPassword, userResponse };
+module.exports = { register, login, logout, getMe, updateProfile, changePassword, userResponse };

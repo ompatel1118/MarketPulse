@@ -20,7 +20,7 @@ export default function SettingsPage() {
   const { user, refreshUser } = useAuth()
   const isAdmin = user?.role === 'admin'
   const [profile, setProfile] = useState({ name: '', company: '', email: '' })
-  const [prefs, setPrefs] = useState({ emailNotifications: true, inAppNotifications: true, timezone: 'UTC' })
+  const [prefs, setPrefs] = useState({ inAppNotifications: true, timezone: 'UTC' })
   const [password, setPassword] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
   const [passwordError, setPasswordError] = useState('')
   const [teamUsers, setTeamUsers] = useState([])
@@ -56,7 +56,6 @@ export default function SettingsPage() {
       })
       if (data.preferences) {
         setPrefs({
-          emailNotifications: Boolean(data.preferences.emailNotifications),
           inAppNotifications: data.preferences.inAppNotifications !== false,
           timezone: data.preferences.timezone || 'UTC',
         })
@@ -220,10 +219,6 @@ export default function SettingsPage() {
           <label className="setting-toggle">
             <input type="checkbox" checked={Boolean(prefs.inAppNotifications)} onChange={(e) => setPrefs({ ...prefs, inAppNotifications: e.target.checked })} />
             <span>In-app notifications</span>
-          </label>
-          <label className="setting-toggle">
-            <input type="checkbox" checked={Boolean(prefs.emailNotifications)} onChange={(e) => setPrefs({ ...prefs, emailNotifications: e.target.checked })} />
-            <span>Email notifications</span>
           </label>
           <Input label="Time zone" value={prefs.timezone} onChange={(e) => setPrefs({ ...prefs, timezone: e.target.value })} hint="Use an IANA name, such as UTC, America/New_York, or Asia/Kolkata." />
           <Button type="submit">Save preferences</Button>

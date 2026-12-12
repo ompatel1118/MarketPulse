@@ -42,13 +42,13 @@ const getMySettings = async (req, res, next) => {
 
 const updateMySettings = async (req, res, next) => {
   try {
-    const allowed = ['emailNotifications', 'inAppNotifications', 'timezone'];
+    const allowed = ['inAppNotifications', 'timezone'];
     const preferences = req.body.preferences;
     if (!preferences || typeof preferences !== 'object' || Array.isArray(preferences)) throw httpError(400, 'Preferences are required');
     const unsupported = Object.keys(preferences).find((key) => !allowed.includes(key));
     if (unsupported) throw httpError(400, `Unsupported preference: ${unsupported}`);
     const updates = {};
-    for (const field of ['emailNotifications', 'inAppNotifications']) {
+    for (const field of ['inAppNotifications']) {
       if (preferences[field] !== undefined) {
         if (typeof preferences[field] !== 'boolean') throw httpError(400, `${field} must be true or false`);
         updates[`preferences.${field}`] = preferences[field];

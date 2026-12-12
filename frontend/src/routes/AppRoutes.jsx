@@ -7,7 +7,6 @@ import NotFoundPage from '../pages/NotFoundPage'
 import AuthLayout from '../layouts/AuthLayout'
 import LoginPage from '../pages/auth/LoginPage'
 import RegisterPage from '../pages/auth/RegisterPage'
-import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage'
 import CompanyManagementLayout from '../layouts/CompanyManagementLayout'
 import CompaniesPage from '../pages/CompaniesPage'
 import CompanyDetailPage from '../pages/CompanyDetailPage'
@@ -22,7 +21,6 @@ import CampaignsPage from '../pages/CampaignsPage'
 import CampaignDetailPage from '../pages/CampaignDetailPage'
 import SalesDataLayout from '../layouts/SalesDataLayout'
 import ProtectedRoute from './ProtectedRoute'
-import ResetPasswordPage from '../pages/auth/ResetPasswordPage'
 import { navigationGroups } from './navigation'
 
 const DashboardPage = lazy(() => import('../pages/DashboardPage'))
@@ -45,8 +43,6 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/login" element={<AuthLayout><LoginPage /></AuthLayout>} />
       <Route path="/register" element={<AuthLayout><RegisterPage /></AuthLayout>} />
-      <Route path="/forgot-password" element={<AuthLayout><ForgotPasswordPage /></AuthLayout>} />
-      <Route path="/reset-password" element={<AuthLayout><ResetPasswordPage /></AuthLayout>} />
       <Route element={<ProtectedRoute />}>
       <Route element={<AppLayout />}>
         <Route index element={<Navigate to="/dashboard" replace />} />

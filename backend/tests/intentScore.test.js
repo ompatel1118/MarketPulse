@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { scores, classifyIntent, awardIntentScore, scoringRules, decayFactor, scoreContribution } = require('../services/intentScoreService');
+const { scores, classifyIntent, awardIntentScore, scoringRules, decayFactor, scoreContribution, isWithinDailyEventCap } = require('../services/intentScoreService');
 
 test('official activity weights are stable', () => {
   assert.deepEqual(scores, {
@@ -35,4 +35,9 @@ test('intent activity contributions decay by the configured half-life', () => {
   assert.equal(decayFactor(now, now), 1);
   assert.equal(decayFactor(halfLifeAgo, now), 0.5);
   assert.equal(scoreContribution('pricing_visit', halfLifeAgo, now), 10);
+});
+
+test('visitor activity respects the configured daily event cap', () => {
+  assert.equal(isWithinDailyEventCap(0), true);
+  assert.equal(isWithinDailyEventCap(scoringRules.maxVisitorEventsPerTypePerDay), false);
 });

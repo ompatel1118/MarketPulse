@@ -7,7 +7,7 @@ const User = require('../models/User');
 const httpError = require('../utils/httpError');
 const validateObjectId = require('../utils/validateObjectId');
 const getPagination = require('../utils/pagination');
-const { scores, scoringRules, classifyIntent, decayFactor, scoreContribution } = require('../services/intentScoreService');
+const { scores, classifyIntent, decayFactor, scoreContribution, isWithinDailyEventCap } = require('../services/intentScoreService');
 const { createNotification, publishNotification } = require('../services/notificationService');
 
 const verifyIngestionKey = (req) => {
@@ -53,7 +53,7 @@ const createActivity = async (req, res, next) => {
           dayStart.setUTCHours(0, 0, 0, 0);
           const dayEnd = new Date(dayStart.getTime() + 86400000);
           const visitorEventCount = await Activity.countDocuments({ companyId, eventType, visitorId, occurredAt: { $gte: dayStart, $lt: dayEnd } }).session(session);
-          canAward = visitorEventCount < scoringRules.maxVisitorEventsPerTypePerDay;
+          canAward = isWithinDailyEventCap(visitorEventCount);
         }
         const previousUpdatedAt = company.intentScoreUpdatedAt || company.updatedAt || now;
         const nextScore = Math.min(100,

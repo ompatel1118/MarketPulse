@@ -34,4 +34,6 @@ const scoreContribution = (eventType, occurredAt, now = new Date()) => {
   return Math.round(scores[eventType] * decayFactor(occurredAt, now) * 100) / 100;
 };
 
-module.exports = { scores, scoringRules, classifyIntent, awardIntentScore, decayFactor, scoreContribution };
+const isWithinDailyEventCap = (count) => Number(count) < scoringRules.maxVisitorEventsPerTypePerDay;
+
+module.exports = { scores, scoringRules, classifyIntent, awardIntentScore, decayFactor, scoreContribution, isWithinDailyEventCap };

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Button, Input, Select } from '../UI'
+import RemoteSelect from '../RemoteSelect'
 import { contactStatuses } from '../../data/contactsData'
 import { validateContactForm } from '../../utils/contactUtils'
 
@@ -17,7 +18,7 @@ function formValues(contact) {
   }
 }
 
-export default function ContactForm({ contact, companies, onSave, onCancel }) {
+export default function ContactForm({ contact, onSave, onCancel }) {
   const [values, setValues] = useState(() => formValues(contact))
   const [errors, setErrors] = useState({})
   const [isSaving, setIsSaving] = useState(false)
@@ -53,10 +54,7 @@ export default function ContactForm({ contact, companies, onSave, onCancel }) {
         <Input label="Job title" name="jobTitle" autoComplete="organization-title" required value={values.jobTitle} onChange={update} error={errors.jobTitle} />
         <Input label="Email" name="email" type="email" autoComplete="email" required value={values.email} onChange={update} error={errors.email} />
         <Input label="Phone" name="phone" type="tel" autoComplete="tel" inputMode="tel" value={values.phone} onChange={update} error={errors.phone} hint="Optional. Include a country code for international numbers." />
-        <Select label="Company" name="companyId" required value={values.companyId} onChange={update} error={errors.companyId}>
-          <option value="">Choose a company</option>
-          {companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
-        </Select>
+        <RemoteSelect label="Company" endpoint="/api/companies" value={values.companyId} selectedOption={contact?.companyRef} onChange={(event) => update({ target: { name: 'companyId', value: event.target.value } })} error={errors.companyId} />
         <Input label="Location" name="location" autoComplete="address-level2" required value={values.location} onChange={update} error={errors.location} />
         <Select label="Contact status" name="status" required value={values.status} onChange={update} error={errors.status}>
           {contactStatuses.map((status) => <option key={status} value={status}>{status}</option>)}

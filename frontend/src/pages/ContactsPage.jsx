@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import ConfirmationDialog from '../components/ConfirmationDialog'
 import ContactForm from '../components/contacts/ContactForm'
@@ -11,7 +11,12 @@ import Toast from '../components/Toast'
 import { Badge, Button, PageHeader, Select } from '../components/UI'
 import useAuth from '../context/useAuth'
 import { contactStatuses } from '../data/contactsData'
-import { contactStatusTone, formatContactDate, getContactSummary, getVisibleContacts, paginateContacts } from '../utils/contactUtils'
+import { contactStatusTone, formatContactDate } from '../utils/contactUtils'
+import usePagedCollection from '../hooks/usePagedCollection'
+import useDebounce from '../hooks/useDebounce'
+import { mapContact } from '../services/collectionMappers'
+import { ErrorState, LoadingState } from '../components/UI'
+import RemoteSelect from '../components/RemoteSelect'
 
 const PAGE_SIZE = 5
 
@@ -26,23 +31,22 @@ function getContactName(contact) {
 export default function ContactsPage() {
   const { user } = useAuth()
   const canEdit = ['admin', 'sales_manager', 'sales_rep'].includes(user?.role)
-  const { contacts, companies, addContact, updateContact, removeContact } = useOutletContext()
+  const { addContact, updateContact, removeContact, refresh: refreshKey } = useOutletContext()
   const [search, setSearch] = useState('')
   const [companyId, setCompanyId] = useState('all')
   const [status, setStatus] = useState('all')
   const [location, setLocation] = useState('all')
   const [sort, setSort] = useState('name-asc')
-  const [page, setPage] = useState(1)
   const [formMode, setFormMode] = useState(null)
   const [selectedContact, setSelectedContact] = useState(null)
   const [contactToDelete, setContactToDelete] = useState(null)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
 
-  const filteredContacts = useMemo(() => getVisibleContacts(contacts, companies, { search, companyId, status, location, sort }), [contacts, companies, search, companyId, status, location, sort])
-  const pageData = paginateContacts(filteredContacts, page, PAGE_SIZE)
-  const summary = getContactSummary(contacts, companies)
-  const locations = useMemo(() => [...new Set(contacts.map((contact) => contact.location).filter(Boolean))].sort(), [contacts])
+  const debouncedSearch = useDebounce(search, 250)
+  const sortMap = { 'name-asc': ['firstName', 'asc'], 'name-desc': ['firstName', 'desc'], 'company-asc': ['firstName', 'asc'], 'activity-desc': ['updatedAt', 'desc'] }
+  const [sortBy, order] = sortMap[sort]
+  const { data: contacts, summary, total, totalPages, page, setPage, start, end, loading, error, reload } = usePagedCollection('/api/contacts', { search: debouncedSearch, companyId: companyId === 'all' ? undefined : companyId, status: status === 'all' ? undefined : status, location: location === 'all' ? undefined : location, sortBy, order }, PAGE_SIZE, refreshKey, mapContact)
   const filtersActive = Boolean(search.trim()) || companyId !== 'all' || status !== 'all' || location !== 'all' || sort !== 'name-asc'
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
@@ -71,9 +75,11 @@ export default function ContactsPage() {
     try {
     if (formMode === 'edit' && selectedContact) {
       await updateContact(selectedContact.id, details)
+      reload()
       notify(`${getContactName(selectedContact)} was updated.`)
     } else {
       await addContact(details)
+      reload()
       setSearch('')
       setCompanyId('all')
       setStatus('all')
@@ -90,9 +96,7 @@ export default function ContactsPage() {
   const confirmDelete = () => {
     if (!contactToDelete) return
     const deletedName = getContactName(contactToDelete)
-    const nextPageCount = Math.max(1, Math.ceil((filteredContacts.length - 1) / PAGE_SIZE))
-    removeContact(contactToDelete.id).then(() => notify(`${deletedName} was deleted.`)).catch((error) => notify(error.response?.data?.message || 'Contact could not be deleted.', 'error'))
-    setPage((current) => Math.min(current, nextPageCount))
+    removeContact(contactToDelete.id).then(() => { notify(`${deletedName} was deleted.`); reload() }).catch((error) => notify(error.response?.data?.message || 'Contact could not be deleted.', 'error'))
     setContactToDelete(null)
   }
 
@@ -100,7 +104,7 @@ export default function ContactsPage() {
     { key: 'name', label: 'Contact name', render: (contact) => <Link className="companies-name-link" to={`/contacts/${contact.id}`}>{getContactName(contact)}</Link> },
     { key: 'jobTitle', label: 'Job title' },
     { key: 'company', label: 'Company', render: (contact) => {
-      const company = companies.find((item) => item.id === contact.companyId)
+        const company = contact.companyRef
       return company ? <Link className="companies-name-link" to={`/companies/${company.id}`}>{company.name}</Link> : <span className="contact-unavailable">Company unavailable</span>
     } },
     { key: 'email', label: 'Email', render: (contact) => <a className="contact-email" href={`mailto:${contact.email}`}>{contact.email}</a> },
@@ -131,32 +135,28 @@ export default function ContactsPage() {
       </section>
 
       <section className="company-list-panel" aria-labelledby="contact-list-title">
-        <header className="company-list-heading"><div><h2 id="contact-list-title">Contact directory</h2><p>Search, filter, and manage saved contacts.</p></div><Badge tone="neutral">{filteredContacts.length} {filteredContacts.length === 1 ? 'record' : 'records'}</Badge></header>
+        <header className="company-list-heading"><div><h2 id="contact-list-title">Contact directory</h2><p>Search, filter, and manage saved contacts.</p></div><Badge tone="neutral">{total} {total === 1 ? 'record' : 'records'}</Badge></header>
 
         <div className="contacts-filter-bar">
           <SearchBar className="contacts-search" label="Search contacts" placeholder="Name, email, title, or company" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
-          <Select label="Company" aria-label="Filter by company" value={companyId} onChange={(event) => { setCompanyId(event.target.value); setPage(1) }}>
-            <option value="all">All companies</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
-          </Select>
+          <RemoteSelect label="Company" endpoint="/api/companies" value={companyId === 'all' ? '' : companyId} onChange={(item) => { setCompanyId(item?.id || 'all'); setPage(1) }} includeAll />
           <Select label="Status" aria-label="Filter by contact status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1) }}>
             <option value="all">All statuses</option>{contactStatuses.map((item) => <option key={item} value={item}>{item}</option>)}
           </Select>
-          <Select label="Location" aria-label="Filter by location" value={location} onChange={(event) => { setLocation(event.target.value); setPage(1) }}>
-            <option value="all">All locations</option>{locations.map((item) => <option key={item} value={item}>{item}</option>)}
-          </Select>
+          <SearchBar className="contacts-location-filter" label="Filter by location" placeholder="Any location" value={location === 'all' ? '' : location} onChange={(event) => { setLocation(event.target.value || 'all'); setPage(1) }} />
           <Select label="Sort by" aria-label="Sort contacts" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}>
             <option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option><option value="company-asc">Company: A to Z</option><option value="activity-desc">Most recent activity</option>
           </Select>
           <Button variant="secondary" className="company-reset-button" onClick={resetFilters} disabled={!filtersActive}>Reset</Button>
         </div>
 
-        <div className="company-results-caption" aria-live="polite"><span>Showing {pageData.start}–{pageData.end} of {filteredContacts.length} contacts</span><span>Sorted by {sort === 'name-asc' ? 'name A to Z' : sort === 'name-desc' ? 'name Z to A' : sort === 'company-asc' ? 'company name' : 'most recent activity'}</span></div>
-        <div className="contacts-table-wrap"><Table columns={columns} rows={pageData.rows} caption="Contacts with company relationships, status, and update dates." emptyMessage="No contacts match these search and filter settings. Reset filters or try another search." /></div>
-        <Pagination page={pageData.page} totalPages={pageData.pageCount} onChange={setPage} />
+        <div className="company-results-caption" aria-live="polite"><span>Showing {start}–{end} of {total} contacts</span><span>Sorted by {sort === 'name-asc' ? 'name A to Z' : sort === 'name-desc' ? 'name Z to A' : sort === 'company-asc' ? 'company name' : 'most recent activity'}</span></div>
+        <div className="contacts-table-wrap">{error ? <><ErrorState title="Contacts could not be loaded">{error}</ErrorState><Button variant="secondary" onClick={reload}>Retry</Button></> : loading && !contacts.length ? <LoadingState label="Loading contacts" /> : <Table columns={columns} rows={contacts} caption="Contacts with company relationships, status, and update dates." emptyMessage="No contacts match these search and filter settings. Reset filters or try another search." />}</div>
+        <Pagination page={page} totalPages={totalPages} onChange={setPage} />
       </section>
 
       <Modal open={Boolean(formMode)} title={formMode === 'edit' ? 'Edit contact' : 'Add contact'} onClose={() => { setFormMode(null); setSelectedContact(null) }}>
-        {formMode && <ContactForm key={`${formMode}-${selectedContact?.id || 'new'}`} contact={formMode === 'edit' ? selectedContact : null} companies={companies} onSave={saveContact} onCancel={() => { setFormMode(null); setSelectedContact(null) }} />}
+        {formMode && <ContactForm key={`${formMode}-${selectedContact?.id || 'new'}`} contact={formMode === 'edit' ? selectedContact : null} onSave={saveContact} onCancel={() => { setFormMode(null); setSelectedContact(null) }} />}
       </Modal>
       <ConfirmationDialog open={Boolean(contactToDelete)} title="Delete contact?" message={contactToDelete ? `Delete ${getContactName(contactToDelete)}? Contacts linked to existing leads or tasks must have those records reassigned first.` : ''} confirmLabel="Delete contact" destructive onConfirm={confirmDelete} onCancel={() => setContactToDelete(null)} />
     </div>

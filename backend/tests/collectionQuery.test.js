@@ -31,29 +31,47 @@ test('company list applies partial search/filter/sort before pagination', async 
 });
 
 test('contact list applies location alongside search and status', async (t) => {
-  let filter;
+  let filter; let companyFilter;
   t.mock.method(Contact, 'find', (value) => { filter = value; return chain(); });
   t.mock.method(Contact, 'countDocuments', async () => 0);
+  t.mock.method(Company, 'find', (value) => { if (value.name) companyFilter = value; return chain(); });
   await contacts.getContacts({ user: { role: 'admin' }, query: { search: 'Lee', status: 'Active', location: 'Delhi' } }, response(), (e) => { throw e; });
   assert.ok(filter.$or.length > 0);
   assert.equal(filter.status, 'Active');
   assert.match(filter.location.$regex, /Delhi/);
+  assert.match(companyFilter.name.source, /Lee/);
+  assert.equal(filter.$or.some((term) => term.companyId), true);
 });
 
 test('lead intent category is filtered through company scores in MongoDB', async (t) => {
   let filter;
   t.mock.method(Company, 'find', () => chain());
+  t.mock.method(Contact, 'find', () => chain());
   t.mock.method(Lead, 'find', (value) => { filter = value; return chain(); });
   t.mock.method(Lead, 'countDocuments', async () => 0);
   await leads.getLeads({ user: { role: 'admin' }, query: { intent: 'high' } }, response(), (e) => { throw e; });
   assert.deepEqual(filter.companyId, { $in: [] });
 });
 
+test('lead search covers company and contact fields through bounded ID lookups', async (t) => {
+  let filter; let companyFilter; let contactFilter;
+  t.mock.method(Company, 'find', (value) => { if (value.name) companyFilter = value; return chain(); });
+  t.mock.method(Contact, 'find', (value) => { contactFilter = value; return chain(); });
+  t.mock.method(Lead, 'find', (value) => { filter = value; return chain(); });
+  t.mock.method(Lead, 'countDocuments', async () => 0);
+  await leads.getLeads({ user: { role: 'admin' }, query: { search: 'Orion' } }, response(), (e) => { throw e; });
+  assert.match(companyFilter.name.source, /Orion/);
+  assert.equal(contactFilter.$or.length, 3);
+  assert.equal(filter.$or.length, 4);
+});
+
 test('campaign list searches indexed campaign fields and supports date sorting', async (t) => {
   let filter;
   t.mock.method(Campaign, 'find', (value) => { filter = value; return chain(); });
   t.mock.method(Campaign, 'countDocuments', async () => 0);
+  t.mock.method(Campaign, 'distinct', async () => []);
   t.mock.method(require('../models/CampaignAccount'), 'find', () => chain());
+  t.mock.method(require('../models/CampaignAccount'), 'distinct', async () => []);
   await campaigns.getCampaigns({ user: { role: 'admin' }, query: { search: 'North', sortBy: 'startDate', order: 'asc' } }, response(), (e) => { throw e; });
   assert.equal(filter.$or.length, 4);
   assert.equal(filter.isArchived, false);

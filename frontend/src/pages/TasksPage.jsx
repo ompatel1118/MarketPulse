@@ -12,7 +12,6 @@ import TaskForm from '../components/tasks/TaskForm'
 import useAuth from '../context/useAuth'
 import useDebounce from '../hooks/useDebounce'
 import api from '../services/api'
-import { fetchAllRecords } from '../services/collectionApi'
 import { formatTaskDate, isTaskOverdue, taskPriorities, taskPriorityTone, taskStatuses, taskStatusTone } from '../utils/taskUtils'
 
 const PAGE_SIZE = 8
@@ -73,10 +72,10 @@ export default function TasksPage() {
     const controller = new AbortController()
     Promise.all([
       api.get('/api/users/assignable', { signal: controller.signal }).then(({ data }) => data.data || []),
-      fetchAllRecords('/api/companies', {}, controller.signal),
-      fetchAllRecords('/api/contacts', {}, controller.signal),
-      fetchAllRecords('/api/leads', {}, controller.signal),
-      fetchAllRecords('/api/campaigns', {}, controller.signal),
+      api.get('/api/companies', { params: { page: 1, limit: 10 }, signal: controller.signal }).then(({ data }) => data.data || []),
+      api.get('/api/contacts', { params: { page: 1, limit: 10 }, signal: controller.signal }).then(({ data }) => data.data || []),
+      api.get('/api/leads', { params: { page: 1, limit: 10 }, signal: controller.signal }).then(({ data }) => data.data || []),
+      api.get('/api/campaigns', { params: { page: 1, limit: 10 }, signal: controller.signal }).then(({ data }) => data.data || []),
     ]).then(([users, companies, contacts, leads, campaigns]) => {
       if (controller.signal.aborted) return
       setRefs({

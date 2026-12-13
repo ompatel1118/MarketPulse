@@ -170,12 +170,16 @@ const getCompanies = async (req, res, next) => {
       sort[sortField] = sortOrder === 'asc' ? 1 : -1;
     }
 
-    const [data, total] = await Promise.all([
+    const companyScope = req.user.role === 'sales_rep' ? { assignedTo: req.user._id, isArchived: false } : { isArchived: false };
+    const [data, total, active, prospects, highIntent] = await Promise.all([
       Company.find(filter)
         .sort(sort)
         .skip(skip)
         .limit(limit),
-      Company.countDocuments(filter)
+      Company.countDocuments(filter),
+      Company.countDocuments({ ...companyScope, status: 'Active' }),
+      Company.countDocuments({ ...companyScope, status: 'Prospect' }),
+      Company.countDocuments({ ...companyScope, intentScore: { $gte: 80 } })
     ]);
 
     res.status(200).json({
@@ -183,7 +187,8 @@ const getCompanies = async (req, res, next) => {
       page,
       limit,
       total,
-      totalPages: Math.ceil(total / limit)
+      totalPages: Math.ceil(total / limit),
+      summary: { total: await Company.countDocuments(companyScope), active, prospects, highIntent }
     });
   } catch (error) {
     next(error);

@@ -105,10 +105,16 @@ const getCampaigns = async (req, res, next) => {
     if (req.query.industry) filter.targetIndustry = req.query.industry;
     const sortBy = ['name', 'status', 'createdAt', 'updatedAt', 'startDate', 'endDate'].includes(req.query.sortBy) ? req.query.sortBy : 'createdAt';
     const order = req.query.order === 'asc' ? 1 : -1;
-    const [campaigns, total] = await Promise.all([
+    const [campaigns, total, summaryTotal, active, completed, drafts, activeCampaignIds] = await Promise.all([
       Campaign.find(filter).populate('createdBy', 'name').sort({ [sortBy]: order, _id: 1 }).skip(skip).limit(limit),
-      Campaign.countDocuments(filter)
+      Campaign.countDocuments(filter),
+      Campaign.countDocuments({ isArchived: false }),
+      Campaign.countDocuments({ isArchived: false, status: 'Active' }),
+      Campaign.countDocuments({ isArchived: false, status: 'Completed' }),
+      Campaign.countDocuments({ isArchived: false, status: 'Draft' }),
+      Campaign.distinct('_id', { isArchived: false })
     ]);
+    const targetedCompanyIds = await CampaignAccount.distinct('companyId', { campaignId: { $in: activeCampaignIds } });
     const ids = campaigns.map((campaign) => campaign._id);
     const targets = await CampaignAccount.find({ campaignId: { $in: ids } }).populate('companyId', 'name industry location intentScore size');
     const grouped = new Map();
@@ -116,7 +122,7 @@ const getCampaigns = async (req, res, next) => {
       const key = String(target.campaignId);
       grouped.set(key, [...(grouped.get(key) || []), target]);
     }
-    res.status(200).json({ data: campaigns.map((campaign) => campaignWithTargets(campaign, grouped.get(String(campaign._id)) || [])), page, limit, total, totalPages: Math.ceil(total / limit) });
+    res.status(200).json({ data: campaigns.map((campaign) => campaignWithTargets(campaign, grouped.get(String(campaign._id)) || [])), page, limit, total, totalPages: Math.ceil(total / limit), summary: { total: summaryTotal, active, completed, drafts, targetedAccounts: targetedCompanyIds.length } });
   } catch (error) { next(error); }
 };
 

@@ -102,15 +102,26 @@ const getLeads = async (req, res, next) => {
     if (req.user.role === 'sales_rep') filter.assignedTo = req.user._id;
     if (req.query.search) {
       const search = new RegExp(escapeRegex(req.query.search.trim().slice(0, 100)), 'i');
-      filter.$or = [{ title: search }, { description: search }];
+      const [companyIds, contactIds] = await Promise.all([
+        Company.find({ name: search }).distinct('_id'),
+        Contact.find({ $or: [{ firstName: search }, { lastName: search }, { email: search }] }).distinct('_id')
+      ]);
+      filter.$or = [{ title: search }, { description: search }, { companyId: { $in: companyIds } }, { contactId: { $in: contactIds } }];
     }
     const sortBy = ['title', 'status', 'estimatedValue', 'createdAt', 'updatedAt'].includes(req.query.sortBy) ? req.query.sortBy : 'createdAt';
     const order = req.query.order === 'asc' ? 1 : -1;
-    const [data, total] = await Promise.all([
+    const summaryScope = req.user.role === 'sales_rep' ? { assignedTo: req.user._id } : {};
+    const [data, total, summaryTotal, newLeads, qualified, converted, highIntentCompanies] = await Promise.all([
       leadPopulate(Lead.find(filter).sort({ [sortBy]: order, _id: 1 }).skip(skip).limit(limit)),
-      Lead.countDocuments(filter)
+      Lead.countDocuments(filter),
+      Lead.countDocuments(summaryScope),
+      Lead.countDocuments({ ...summaryScope, status: 'New' }),
+      Lead.countDocuments({ ...summaryScope, status: 'Qualified' }),
+      Lead.countDocuments({ ...summaryScope, status: 'Converted' }),
+      Company.find({ intentScore: { $gte: 70 } }).distinct('_id')
     ]);
-    res.status(200).json({ data, page, limit, total, totalPages: Math.ceil(total / limit) });
+    const highIntent = await Lead.countDocuments({ ...summaryScope, companyId: { $in: highIntentCompanies } });
+    res.status(200).json({ data, page, limit, total, totalPages: Math.ceil(total / limit), summary: { total: summaryTotal, newLeads, qualified, converted, highIntent } });
   } catch (error) { next(error); }
 };
 

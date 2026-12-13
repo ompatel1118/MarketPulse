@@ -17,6 +17,22 @@ const Campaign = require('../models/Campaign');
 const CampaignAccount = require('../models/CampaignAccount');
 const Task = require('../models/Task');
 const Notification = require('../models/Notification');
+const RateLimitCounter = require('../models/RateLimitCounter');
+
+test.beforeEach((t) => {
+  const rows = new Map();
+  t.mock.method(RateLimitCounter, 'findOneAndUpdate', async (filter, update, options = {}) => {
+    let row = rows.get(filter.key);
+    if (filter.resetAt?.$gt && (!row || row.resetAt <= filter.resetAt.$gt)) row = null;
+    if (filter.resetAt?.$lte && (!row || row.resetAt > filter.resetAt.$lte)) row = null;
+    if (!row && options.upsert) row = {};
+    if (!row) return null;
+    if (update.$inc) row.count = (row.count || 0) + update.$inc.count;
+    if (update.$set) Object.assign(row, update.$set);
+    rows.set(filter.key, row);
+    return { ...row };
+  });
+});
 
 const makeId = () => new mongoose.Types.ObjectId();
 

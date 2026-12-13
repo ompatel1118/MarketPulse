@@ -3,6 +3,22 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const mongoose = require('mongoose');
 const createActivityIngestionGuard = require('../middleware/activityIngestionGuard');
+const RateLimitCounter = require('../models/RateLimitCounter');
+
+test.beforeEach((t) => {
+  const rows = new Map();
+  t.mock.method(RateLimitCounter, 'findOneAndUpdate', async (filter, update, options = {}) => {
+    let row = rows.get(filter.key);
+    if (filter.resetAt?.$gt && (!row || row.resetAt <= filter.resetAt.$gt)) row = null;
+    if (filter.resetAt?.$lte && (!row || row.resetAt > filter.resetAt.$lte)) row = null;
+    if (!row && options.upsert) row = {};
+    if (!row) return null;
+    if (update.$inc) row.count = (row.count || 0) + update.$inc.count;
+    if (update.$set) Object.assign(row, update.$set);
+    rows.set(filter.key, row);
+    return { ...row };
+  });
+});
 
 const makeResponse = () => ({
   headers: {},
@@ -13,41 +29,59 @@ const makeResponse = () => ({
   json(body) { this.body = body; return this; },
 });
 
-test('activity ingestion guard throttles by resolved IP with retry guidance and requires an object body', () => {
+const makeCounterModel = () => {
+  const buckets = new Map();
+  return {
+    async findOneAndUpdate(filter, update, options = {}) {
+      let value = buckets.get(filter.key);
+      if (filter.resetAt?.$gt && (!value || value.resetAt <= filter.resetAt.$gt)) value = null;
+      if (filter.resetAt?.$lte && (!value || value.resetAt > filter.resetAt.$lte)) value = null;
+      if (!value && options.upsert) value = {};
+      if (!value) return null;
+      if (update.$inc) value.count = (value.count || 0) + update.$inc.count;
+      if (update.$set) Object.assign(value, update.$set);
+      buckets.set(filter.key, value);
+      return { ...value };
+    },
+  };
+};
+
+test('activity ingestion guard throttles shared Mongo buckets and requires an object body', async () => {
   let time = 1000;
-  const guard = createActivityIngestionGuard({ limit: 1, windowMs: 1000, maxEntries: 2, now: () => time });
+  const guard = createActivityIngestionGuard({ limit: 1, windowMs: 1000, now: () => time, model: makeCounterModel() });
   let nextCount = 0;
   const req = { ip: '192.0.2.10', body: {} };
-  guard(req, makeResponse(), () => { nextCount += 1; });
+  await guard(req, makeResponse(), () => { nextCount += 1; });
   const throttled = makeResponse();
-  guard(req, throttled, () => { nextCount += 1; });
+  await guard(req, throttled, () => { nextCount += 1; });
   assert.equal(throttled.statusCode, 429);
   assert.equal(throttled.headers['Retry-After'], '1');
   assert.equal(nextCount, 1);
 
   time += 1000;
   const invalidBody = makeResponse();
-  guard({ ip: '192.0.2.11', body: [] }, invalidBody, () => { nextCount += 1; });
+  await guard({ ip: '192.0.2.11', body: [] }, invalidBody, () => { nextCount += 1; });
   assert.equal(invalidBody.statusCode, 400);
   assert.equal(nextCount, 1);
 });
 
-test('activity ingestion defaults to 300 requests per IP per minute in each process', () => {
-  const firstProcessGuard = createActivityIngestionGuard();
+test('activity ingestion defaults to 300 requests per IP per minute across guard instances', async () => {
+  const model = makeCounterModel();
+  const firstProcessGuard = createActivityIngestionGuard({ model });
   let accepted = 0;
   const req = { ip: '192.0.2.30', body: {} };
   for (let attempt = 0; attempt < 300; attempt += 1) {
-    firstProcessGuard(req, makeResponse(), () => { accepted += 1; });
+    await firstProcessGuard(req, makeResponse(), () => { accepted += 1; });
   }
   const blocked = makeResponse();
-  firstProcessGuard(req, blocked, () => { accepted += 1; });
+  await firstProcessGuard(req, blocked, () => { accepted += 1; });
   assert.equal(accepted, 300);
   assert.equal(blocked.statusCode, 429);
   assert.equal(blocked.headers['Retry-After'], '60');
 
   let secondProcessAccepted = 0;
-  createActivityIngestionGuard()(req, makeResponse(), () => { secondProcessAccepted += 1; });
-  assert.equal(secondProcessAccepted, 1, 'each backend process owns a separate in-memory limiter');
+  await createActivityIngestionGuard({ model })(req, makeResponse(), () => { secondProcessAccepted += 1; });
+  assert.equal(secondProcessAccepted, 0, 'separate guard instances use the same persisted bucket');
 });
 
 test('activity endpoint rejects empty and non-object JSON bodies and caps payload bytes', async (t) => {

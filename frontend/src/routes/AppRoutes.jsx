@@ -29,7 +29,6 @@ const TaskDetailPage = lazy(() => import('../pages/TaskDetailPage'))
 const AnalyticsPage = lazy(() => import('../pages/AnalyticsPage'))
 const NotificationsPage = lazy(() => import('../pages/NotificationsPage'))
 const SettingsPage = lazy(() => import('../pages/SettingsPage'))
-const FoundationPage = lazy(() => import('../pages/FoundationPage'))
 
 const withSuspense = (element) => (
   <Suspense fallback={<LoadingState label="Loading workspace view" />}>{element}</Suspense>
@@ -74,7 +73,6 @@ export default function AppRoutes() {
           <Route key={module.path} path={module.path.slice(1)} element={<ModulePlaceholder module={module} />} />
         ))}
         <Route path="profile" element={withSuspense(<SettingsPage />)} />
-        <Route path="design-system" element={withSuspense(<FoundationPage />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       </Route>

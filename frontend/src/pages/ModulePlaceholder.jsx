@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import { EmptyState, PageHeader } from '../components/UI'
 
 export default function ModulePlaceholder({ module }) {
@@ -8,10 +7,6 @@ export default function ModulePlaceholder({ module }) {
       <EmptyState title="Module scaffold">
         This route is ready for future work. No records, metrics, or actions are connected yet.
       </EmptyState>
-      <div className="module-preview-link">
-        <span>Need to review the shared controls?</span>
-        <Link className="button button-secondary" to="/design-system">Open design system</Link>
       </div>
-    </div>
   )
 }

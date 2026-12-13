@@ -47,10 +47,3 @@ routeMetaByPath['/profile'] = {
   subtitle: 'Review your profile and account settings.',
 }
 
-routeMetaByPath['/design-system'] = {
-  path: '/design-system',
-  label: 'Design system',
-  icon: 'grid',
-  group: 'Preview',
-  subtitle: 'MarketPulse reusable visual components.',
-}

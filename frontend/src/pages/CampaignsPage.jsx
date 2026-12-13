@@ -53,7 +53,7 @@ export default function CampaignsPage() {
   const toastTimer = useRef(null)
 
   const debouncedSearch = useDebounce(search, 250)
-  const sortMap = { 'name-asc': ['name', 'asc'], 'name-desc': ['name', 'desc'], 'start-asc': ['startDate', 'asc'], 'start-desc': ['startDate', 'desc'], 'accounts-desc': ['createdAt', 'desc'] }
+  const sortMap = { 'name-asc': ['name', 'asc'], 'name-desc': ['name', 'desc'], 'start-asc': ['startDate', 'asc'], 'start-desc': ['startDate', 'desc'] }
   const [sortBy, order] = sortMap[sort]
   const { data: campaigns, summary, total, totalPages, page, setPage, start, end, loading, error, reload } = usePagedCollection('/api/campaigns', { search: debouncedSearch, status: status === 'all' ? undefined : status, industry: industry === 'all' ? undefined : industry, sortBy, order }, PAGE_SIZE, refreshKey, mapCampaign)
   const filtersActive = Boolean(search.trim()) || status !== 'all' || industry !== 'all' || sort !== 'name-asc'
@@ -159,7 +159,7 @@ export default function CampaignsPage() {
           <SearchBar className="campaign-search" label="Search campaigns" placeholder="Campaign name, description, or audience" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
           <Select label="Status" aria-label="Filter campaigns by status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1) }}><option value="all">All statuses</option>{campaignStatuses.map((item) => <option key={item} value={item}>{item}</option>)}</Select>
           <SearchBar className="campaign-industry-filter" label="Target industry" placeholder="Any industry" value={industry === 'all' ? '' : industry} onChange={(event) => { setIndustry(event.target.value || 'all'); setPage(1) }} />
-          <Select label="Sort by" aria-label="Sort campaigns" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option><option value="start-asc">Start date: oldest</option><option value="start-desc">Start date: newest</option><option value="accounts-desc">Most target accounts</option></Select>
+          <Select label="Sort by" aria-label="Sort campaigns" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option><option value="start-asc">Start date: oldest</option><option value="start-desc">Start date: newest</option></Select>
           <Button variant="secondary" className="company-reset-button" onClick={resetFilters} disabled={!filtersActive}>Reset</Button>
         </div>
 

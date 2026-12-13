@@ -44,7 +44,7 @@ export default function ContactsPage() {
   const toastTimer = useRef(null)
 
   const debouncedSearch = useDebounce(search, 250)
-  const sortMap = { 'name-asc': ['firstName', 'asc'], 'name-desc': ['firstName', 'desc'], 'company-asc': ['firstName', 'asc'], 'activity-desc': ['updatedAt', 'desc'] }
+  const sortMap = { 'name-asc': ['firstName', 'asc'], 'name-desc': ['firstName', 'desc'], 'activity-desc': ['updatedAt', 'desc'] }
   const [sortBy, order] = sortMap[sort]
   const { data: contacts, summary, total, totalPages, page, setPage, start, end, loading, error, reload } = usePagedCollection('/api/contacts', { search: debouncedSearch, companyId: companyId === 'all' ? undefined : companyId, status: status === 'all' ? undefined : status, location: location === 'all' ? undefined : location, sortBy, order }, PAGE_SIZE, refreshKey, mapContact)
   const filtersActive = Boolean(search.trim()) || companyId !== 'all' || status !== 'all' || location !== 'all' || sort !== 'name-asc'
@@ -145,12 +145,12 @@ export default function ContactsPage() {
           </Select>
           <SearchBar className="contacts-location-filter" label="Filter by location" placeholder="Any location" value={location === 'all' ? '' : location} onChange={(event) => { setLocation(event.target.value || 'all'); setPage(1) }} />
           <Select label="Sort by" aria-label="Sort contacts" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}>
-            <option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option><option value="company-asc">Company: A to Z</option><option value="activity-desc">Most recent activity</option>
+            <option value="name-asc">Name: A to Z</option><option value="name-desc">Name: Z to A</option><option value="activity-desc">Most recent activity</option>
           </Select>
           <Button variant="secondary" className="company-reset-button" onClick={resetFilters} disabled={!filtersActive}>Reset</Button>
         </div>
 
-        <div className="company-results-caption" aria-live="polite"><span>Showing {start}–{end} of {total} contacts</span><span>Sorted by {sort === 'name-asc' ? 'name A to Z' : sort === 'name-desc' ? 'name Z to A' : sort === 'company-asc' ? 'company name' : 'most recent activity'}</span></div>
+        <div className="company-results-caption" aria-live="polite"><span>Showing {start}–{end} of {total} contacts</span><span>Sorted by {sort === 'name-asc' ? 'name A to Z' : sort === 'name-desc' ? 'name Z to A' : 'most recently updated'}</span></div>
         <div className="contacts-table-wrap">{error ? <><ErrorState title="Contacts could not be loaded">{error}</ErrorState><Button variant="secondary" onClick={reload}>Retry</Button></> : loading && !contacts.length ? <LoadingState label="Loading contacts" /> : <Table columns={columns} rows={contacts} caption="Contacts with company relationships, status, and update dates." emptyMessage="No contacts match these search and filter settings. Reset filters or try another search." />}</div>
         <Pagination page={page} totalPages={totalPages} onChange={setPage} />
       </section>

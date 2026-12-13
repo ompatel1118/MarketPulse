@@ -63,11 +63,12 @@ const getContacts = async (req, res, next) => {
       if (!statuses.includes(req.query.status)) throw httpError(400, 'Invalid contact status');
       filter.status = req.query.status;
     }
+    if (req.query.location) filter.location = { $regex: escapeRegex(req.query.location.trim().slice(0, 100)), $options: 'i' };
     if (req.query.search) {
       const search = new RegExp(escapeRegex(req.query.search.trim().slice(0, 100)), 'i');
       filter.$or = [{ firstName: search }, { lastName: search }, { email: search }, { jobTitle: search }, { designation: search }, { location: search }];
     }
-    const sortBy = ['firstName', 'lastName', 'createdAt', 'updatedAt'].includes(req.query.sortBy) ? req.query.sortBy : 'createdAt';
+    const sortBy = ['firstName', 'lastName', 'location', 'createdAt', 'updatedAt'].includes(req.query.sortBy) ? req.query.sortBy : 'createdAt';
     const order = req.query.order === 'asc' ? 1 : -1;
     const [data, total] = await Promise.all([
       Contact.find(filter).populate('companyId', 'name industry location isArchived').sort({ [sortBy]: order, _id: 1 }).skip(skip).limit(limit),

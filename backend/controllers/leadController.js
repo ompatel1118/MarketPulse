@@ -89,6 +89,12 @@ const getLeads = async (req, res, next) => {
       validateObjectId(req.query.assignedTo, 'assignedTo');
       filter.assignedTo = req.query.assignedTo;
     }
+    if (req.query.intent) {
+      const bounds = { low: [0, 39], medium: [40, 69], high: [70, 100] }[req.query.intent];
+      if (!bounds) throw httpError(400, 'Invalid intent category');
+      const companies = await Company.find({ intentScore: { $gte: bounds[0], $lte: bounds[1] } }).distinct('_id');
+      filter.companyId = { ...(filter.companyId ? { $eq: filter.companyId } : {}), $in: companies };
+    }
     if (req.query.companyId) {
       validateObjectId(req.query.companyId, 'companyId');
       filter.companyId = req.query.companyId;

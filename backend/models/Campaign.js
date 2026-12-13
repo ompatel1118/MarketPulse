@@ -49,4 +49,6 @@ const campaignSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+campaignSchema.index({ isArchived: 1, status: 1, createdAt: -1 });
+
 module.exports = mongoose.model('Campaign', campaignSchema);

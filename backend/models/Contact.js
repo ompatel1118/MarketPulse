@@ -32,5 +32,7 @@ const contactSchema = new mongoose.Schema(
 );
 
 contactSchema.index({ firstName: 'text', lastName: 'text' });
+contactSchema.index({ companyId: 1, status: 1, firstName: 1 });
+contactSchema.index({ location: 1, status: 1, lastName: 1 });
 
 module.exports = mongoose.model('Contact', contactSchema);

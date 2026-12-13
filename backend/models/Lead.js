@@ -71,4 +71,7 @@ const leadSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+leadSchema.index({ assignedTo: 1, status: 1, createdAt: -1 });
+leadSchema.index({ companyId: 1, source: 1, status: 1, createdAt: -1 });
+
 module.exports = mongoose.model('Lead', leadSchema);

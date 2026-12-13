@@ -137,12 +137,8 @@ const getCompanies = async (req, res, next) => {
       filter.name = { $regex: escapeRegex(req.query.search.trim()), $options: 'i' };
     }
 
-    if (req.query.industry) {
-      filter.industry = req.query.industry;
-    }
-
-    if (req.query.location) {
-      filter.location = req.query.location;
+    for (const field of ['industry', 'location']) {
+      if (req.query[field]) filter[field] = { $regex: escapeRegex(req.query[field].trim()), $options: 'i' };
     }
 
     if (req.query.size) {
@@ -164,8 +160,8 @@ const getCompanies = async (req, res, next) => {
 
     let sort = {};
     if (sortField) {
-      if (!['intentScore', 'annualRevenue'].includes(sortField)) {
-        throw createHttpError(400, 'Sort field must be intentScore or annualRevenue');
+      if (!['intentScore', 'annualRevenue', 'name', 'createdAt', 'updatedAt'].includes(sortField)) {
+        throw createHttpError(400, 'Unsupported company sort field');
       }
       if (!['asc', 'desc'].includes(sortOrder)) {
         throw createHttpError(400, 'Sort order must be asc or desc');

@@ -55,5 +55,7 @@ const companySchema = new mongoose.Schema(
 );
 
 companySchema.index({ name: 'text' });
+companySchema.index({ isArchived: 1, assignedTo: 1, intentScore: -1 });
+companySchema.index({ isArchived: 1, industry: 1, location: 1, name: 1 });
 
 module.exports = mongoose.model('Company', companySchema);

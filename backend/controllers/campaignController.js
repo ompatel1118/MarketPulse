@@ -98,9 +98,12 @@ const getCampaigns = async (req, res, next) => {
       if (!statuses.includes(req.query.status)) throw httpError(400, 'Invalid campaign status');
       filter.status = req.query.status;
     }
-    if (req.query.search) filter.name = { $regex: escapeRegex(req.query.search.trim().slice(0, 100)), $options: 'i' };
+    if (req.query.search) {
+      const search = { $regex: escapeRegex(req.query.search.trim().slice(0, 100)), $options: 'i' };
+      filter.$or = [{ name: search }, { description: search }, { targetIndustry: search }, { targetLocation: search }];
+    }
     if (req.query.industry) filter.targetIndustry = req.query.industry;
-    const sortBy = ['name', 'status', 'createdAt', 'updatedAt', 'startDate'].includes(req.query.sortBy) ? req.query.sortBy : 'createdAt';
+    const sortBy = ['name', 'status', 'createdAt', 'updatedAt', 'startDate', 'endDate'].includes(req.query.sortBy) ? req.query.sortBy : 'createdAt';
     const order = req.query.order === 'asc' ? 1 : -1;
     const [campaigns, total] = await Promise.all([
       Campaign.find(filter).populate('createdBy', 'name').sort({ [sortBy]: order, _id: 1 }).skip(skip).limit(limit),

@@ -45,4 +45,6 @@ const activitySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+activitySchema.index({ companyId: 1, occurredAt: -1 });
+
 module.exports = mongoose.model('Activity', activitySchema);

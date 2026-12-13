@@ -7,7 +7,7 @@ const User = require('../models/User');
 const httpError = require('../utils/httpError');
 const validateObjectId = require('../utils/validateObjectId');
 const getPagination = require('../utils/pagination');
-const { scores, classifyIntent } = require('../services/intentScoreService');
+const { scores, scoringRules, classifyIntent, decayFactor, scoreContribution } = require('../services/intentScoreService');
 const { createNotification, publishNotification } = require('../services/notificationService');
 
 const verifyIngestionKey = (req) => {
@@ -46,6 +46,20 @@ const createActivity = async (req, res, next) => {
         const company = await Company.findOne({ _id: companyId, isArchived: false }).session(session);
         if (!company) throw httpError(404, 'Company not found');
         const previousClassification = classifyIntent(company.intentScore);
+        const now = new Date();
+        let canAward = true;
+        if (visitorId) {
+          const dayStart = new Date(eventDate);
+          dayStart.setUTCHours(0, 0, 0, 0);
+          const dayEnd = new Date(dayStart.getTime() + 86400000);
+          const visitorEventCount = await Activity.countDocuments({ companyId, eventType, visitorId, occurredAt: { $gte: dayStart, $lt: dayEnd } }).session(session);
+          canAward = visitorEventCount < scoringRules.maxVisitorEventsPerTypePerDay;
+        }
+        const previousUpdatedAt = company.intentScoreUpdatedAt || company.updatedAt || now;
+        const nextScore = Math.min(100,
+          (Number(company.intentScore) || 0) * decayFactor(previousUpdatedAt, now)
+          + (canAward ? scoreContribution(eventType, eventDate, now) : 0));
+        const awarded = canAward ? scoreContribution(eventType, eventDate, now) : 0;
         const [activity] = await Activity.create([{
           companyId,
           eventType,
@@ -54,12 +68,12 @@ const createActivity = async (req, res, next) => {
           visitorId,
           page,
           occurredAt: eventDate,
-          scoreAwarded: scores[eventType],
+          scoreAwarded: awarded,
           scoringKey
         }], { session });
-        const updatedCompany = await Company.findOneAndUpdate({ _id: companyId, isArchived: false }, [{
-          $set: { intentScore: { $min: [{ $add: [{ $ifNull: ['$intentScore', 0] }, scores[eventType]] }, 100] } }
-        }], { session, returnDocument: 'after', updatePipeline: true });
+        const updatedCompany = await Company.findOneAndUpdate({ _id: companyId, isArchived: false }, {
+          $set: { intentScore: nextScore, intentScoreUpdatedAt: now }
+        }, { session, returnDocument: 'after' });
         if (!updatedCompany) throw httpError(404, 'Company not found');
         const newClassification = classifyIntent(updatedCompany.intentScore);
 
@@ -83,7 +97,8 @@ const createActivity = async (req, res, next) => {
               type: 'high_intent_company',
               message: `High intent reached: ${updatedCompany.name}`,
               link: `/companies/${updatedCompany._id}`,
-              relatedCompany: updatedCompany._id
+              relatedCompany: updatedCompany._id,
+              dedupeKey: `high-intent:${updatedCompany._id}`
             }, { session, publish: false });
             if (notification) notifications.push(notification);
           }
@@ -100,7 +115,7 @@ const createActivity = async (req, res, next) => {
       await session.endSession();
     }
     notifications.forEach(publishNotification);
-    res.status(201).json({ data: result.activity, intentScore: result.updatedCompany.intentScore, classification: result.classification, scoreAwarded: scores[eventType] });
+    res.status(201).json({ data: result.activity, intentScore: result.updatedCompany.intentScore, classification: result.classification, scoreAwarded: result.activity.scoreAwarded });
   } catch (error) { next(error); }
 };
 

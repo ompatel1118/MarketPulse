@@ -42,6 +42,7 @@ const companySchema = new mongoose.Schema(
       default: 0,
       index: true
     },
+    intentScoreUpdatedAt: Date,
     assignedTo: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User'

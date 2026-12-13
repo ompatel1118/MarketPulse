@@ -221,6 +221,7 @@ test('activity ingestion validates key, awards official points capped at 100, an
     assert.equal(options.session, session);
     return [wrapDoc({ _id: makeId(), ...doc })];
   });
+  t.mock.method(Activity, 'countDocuments', () => ({ session: async () => 0 }));
   t.mock.method(Company, 'findOneAndUpdate', async (filter, update, options) => {
     assert.equal(options.session, session);
     assert.equal(filter.isArchived, false);

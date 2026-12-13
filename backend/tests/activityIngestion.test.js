@@ -164,6 +164,7 @@ test('activity, score, optional lead, and high-intent notification writes share 
     assert.equal(options.session, transaction);
     return [{ ...activity, _id: new mongoose.Types.ObjectId() }];
   });
+  t.mock.method(Activity, 'countDocuments', () => ({ session: async () => 0 }));
   t.mock.method(Company, 'findOneAndUpdate', async (filter, update, options) => {
     assert.equal(options.session, transaction);
     assert.equal(filter.isArchived, false);
@@ -262,6 +263,7 @@ test('failed transactional notification write aborts the activity flow without s
     transactionWrites.push('activity');
     return [{ ...activity, _id: new mongoose.Types.ObjectId() }];
   });
+  t.mock.method(Activity, 'countDocuments', () => ({ session: async () => 0 }));
   t.mock.method(Company, 'findOneAndUpdate', async (_filter, _update, options) => {
     assert.equal(options.session, transaction);
     transactionWrites.push('score');

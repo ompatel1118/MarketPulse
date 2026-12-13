@@ -25,6 +25,10 @@ MarketPulse helps sales and marketing teams manage accounts, contacts, leads, ca
 
 The application stores workspace and account data in MongoDB (see [Data model](#data-model)). Do not enter real customer information into a development or test environment.
 
+## Intent scoring
+
+The backend calculates company intent on a 0–100 scale. Activity weights are homepage visit 5, product visit 10, pricing visit 20, brochure download 15, contact form submission 30, and repeat visit 10 points before decay. Contributions lose half their value every 30 days by default. A visitor can contribute at most one event of each type per UTC day. Configure `INTENT_SCORE_HALF_LIFE_DAYS` and `INTENT_DAILY_EVENT_CAP` in the backend environment; the defaults are 30 days and one event. Scores stay capped at 100. Existing scores decay from their stored update time as new activity arrives, and older activity records remain supported.
+
 ## Technology
 
 | Layer | Tools |
@@ -106,7 +110,7 @@ From `backend/`:
 npm run dev
 ```
 
-The API listens on `http://localhost:5000`. Check `http://localhost:5000/api/health` for database status.
+The API listens on `http://localhost:5000`. Check `http://localhost:5000/api/health` for database status. (For a local production-mode run, set `NODE_ENV=production` and all required production variables, then run `npm start`.)
 
 ### 3. Start the frontend
 
@@ -115,12 +119,13 @@ In a second terminal:
 ```bash
 cd MarketPulse/frontend
 npm install
+cp .env.example .env.local
 npm run dev
 ```
 
-Open the local URL printed by Vite. In development, the frontend uses `http://localhost:5000` unless `VITE_API_URL` is set.
+Open the local URL printed by Vite. In development, `frontend/.env.example` sets `VITE_API_URL=http://localhost:5000` (if omitted, the frontend defaults to `http://localhost:5000` locally and uses relative `/api` in production).
 
-### Create an administrator
+### Create an administrator and optional demo data
 
 Set `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters in `backend/.env`. From `backend/`, run:
 
@@ -128,7 +133,7 @@ Set `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters in `ba
 npm run seed:admin
 ```
 
-Public registration always creates a `sales_rep`; the seed command is for the initial administrator account.
+Public registration always creates a `sales_rep`; the seed command is for the initial administrator account. For fictional local demo records and a limited sales representative login, set `DEMO_SALES_REP_EMAIL` and `DEMO_SALES_REP_PASSWORD` in `backend/.env`, then run `npm run seed:demo` from `backend/`. The demo password must be at least 12 characters. The command only seeds the `test` database in development. Production seeding requires both `ALLOW_PRODUCTION_DEMO_SEED=true` and a matching `DEMO_DATABASE_NAME`; avoid using it with production customer data.
 
 ## Configuration
 
@@ -142,8 +147,22 @@ Public registration always creates a `sales_rep`; the seed command is for the in
 | `ACTIVITY_INGESTION_KEY` | Protects `POST /api/activities`; production requires at least 32 characters. |
 | `CRON_SECRET` | Protects the scheduled reminder endpoint; production requires at least 32 characters. |
 | `CORS_ORIGIN` | Comma-separated HTTPS frontend origins in production. |
+| `DEMO_SALES_REP_EMAIL`, `DEMO_SALES_REP_PASSWORD` | Credentials for the fictional demo representative created by `npm run seed:demo`. |
+| `INTENT_SCORE_HALF_LIFE_DAYS`, `INTENT_DAILY_EVENT_CAP` | Optional backend scoring decay and per-visitor daily event cap. |
 
-`PORT` defaults to `5000`. `TRUST_PROXY_CIDRS` is optional and should contain only trusted proxy addresses. `ADMIN_EMAIL` and `ADMIN_PASSWORD` are used by the administrator seed command. Never commit `.env` files or put secret values in deployment configuration or documentation.
+`PORT` defaults to `5000`. `TRUST_PROXY_CIDRS` is optional and should contain only trusted proxy addresses. `ADMIN_EMAIL` and `ADMIN_PASSWORD` are used by the administrator seed command. On the frontend, `VITE_API_URL` (documented in `frontend/.env.example`) overrides the API base URL in local development; in production builds it is omitted so requests use the same-origin `/api` rewrite. Never commit `.env`, `.env.local`, or put secret values in deployment configuration or documentation.
+
+## Deployment (Vercel)
+
+MarketPulse deploys as two separate Vercel projects from this repository:
+
+1. **Backend (`backend/`)**:
+   - Entry point: `backend/index.js` with function timeout (`30s`) and daily reminder cron (`0 0 * * *` -> `/api/cron/task-due-check`) configured in `backend/vercel.json`.
+   - Set `NODE_ENV=production`, `MONGODB_URI` (dedicated production Atlas database), `JWT_SECRET`, `ACTIVITY_INGESTION_KEY`, `CRON_SECRET`, and `CORS_ORIGIN` (the HTTPS frontend origin(s)) in the Vercel project's environment variables.
+2. **Frontend (`frontend/`)**:
+   - Built with Vite (`npm run build` -> `dist/`).
+   - `frontend/vercel.json` rewrites `/api/:path*` to the deployed backend API and falls back all other routes to `/index.html` for React Router.
+   - Leave `VITE_API_URL` unset in production so browser requests stay same-origin under `/api`.
 
 ## API overview
 
@@ -203,6 +222,15 @@ AGENTS.md      Instructions for coding agents
 
 More detail: [Architecture](docs/architecture.md) | [Database design](docs/database-design.md) | [Production readiness](docs/production-readiness-register.md)
 
+## Screenshots
+
+Add current application screenshots here:
+
+- Dashboard: _placeholder — add screenshot_
+- Company workspace: _placeholder — add screenshot_
+- Lead pipeline: _placeholder — add screenshot_
+- Campaign workspace: _placeholder — add screenshot_
+
 ## Development tool
 
 The project owner reports using [Google Antigravity](https://antigravity.google/product/antigravity-ide/) extensively during development. Antigravity is an AI-assisted development environment; it is not part of the deployed application, does not run MarketPulse in production, and is not required to install or operate the project. The repository does not record which individual changes were authored with it, so this README makes no code attribution claim.
@@ -211,5 +239,8 @@ The project owner reports using [Google Antigravity](https://antigravity.google/
 
 | Date | Change |
 |---|---|
+| 2026-12-13 | Added configurable backend intent decay and daily visitor caps, MongoDB-backed distributed rate-limit counters, collection API query indexes, an opt-in replica-set integration test and CI workflow, and documented the demo account and scoring setup. Removed the unused design showcase and sample-data modules. |
+| 2026-12-13 | Server-side collection filters and indexes are available; converting list pages and dropdowns to use paged API queries remains in progress. |
+| 2026-12-12 | Added missing step-by-step frontend env setup, demo seed command, `VITE_API_URL` configuration, and Vercel deployment steps in `README.md`, and updated `AGENTS.md` with exact verification commands and key invariants. |
 | 2026-12-12 | Added user workflow, data model, implementation rationale and trade-offs, and development-tool disclosure to help reviewers understand how to run and assess the project. |
 | 2026-12-12 | Replaced duplicated historical logs and stale setup details with concise, code-verified project documentation. |

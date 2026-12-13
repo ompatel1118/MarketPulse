@@ -31,15 +31,15 @@ jobs:
             sleep 2
           done
           exit 1
+      - name: Install frontend packages for shared test client
+        working-directory: frontend
+        run: npm ci
       - name: Install backend packages
         working-directory: backend
         run: npm ci
       - name: Run backend tests and replica set integration test
         working-directory: backend
-        run: npm test
-      - name: Install frontend packages
-        working-directory: frontend
-        run: npm ci
+        run: NODE_PATH=../frontend/node_modules npm test
       - name: Run frontend tests
         working-directory: frontend
         run: npm test

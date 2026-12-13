@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
 const dotenv = require('dotenv');
 const app = require('../app');
 const User = require('../models/User');
@@ -77,16 +78,31 @@ async function upsert(Model, doc) {
 }
 
 async function seed() {
-  if (process.env.NODE_ENV !== 'development') throw new Error('Demo data seeding requires NODE_ENV=development.');
+  const isProduction = process.env.NODE_ENV === 'production';
+  if (isProduction && process.env.ALLOW_PRODUCTION_DEMO_SEED !== 'true') throw new Error('Production demo seeding requires ALLOW_PRODUCTION_DEMO_SEED=true.');
+  if (!isProduction && process.env.NODE_ENV !== 'development') throw new Error('Demo data seeding requires NODE_ENV=development.');
   if (!process.env.MONGODB_URI) throw new Error('Set MONGODB_URI in backend/.env.');
+  const demoEmail = process.env.DEMO_SALES_REP_EMAIL?.trim().toLowerCase();
+  const demoPassword = process.env.DEMO_SALES_REP_PASSWORD;
+  if (!demoEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(demoEmail)) throw new Error('Set a valid DEMO_SALES_REP_EMAIL.');
+  if (!demoPassword || demoPassword.length < 12 || /change_this|replace_with|placeholder/i.test(demoPassword)) {
+    throw new Error('Set DEMO_SALES_REP_PASSWORD to a unique password of at least 12 characters, not a template placeholder.');
+  }
   await app.connectToDatabase();
-  if (mongoose.connection.name !== 'test') {
-    throw new Error(`Refusing to seed database "${mongoose.connection.name}"; expected the configured development database "test".`);
+  const expectedDatabase = isProduction ? process.env.DEMO_DATABASE_NAME : 'test';
+  if (!expectedDatabase || mongoose.connection.name !== expectedDatabase) {
+    throw new Error(`Refusing to seed database "${mongoose.connection.name}"; it does not match the required seed database "${expectedDatabase || 'unset'}".`);
+  }
+  let demoRep = await User.findOne({ email: demoEmail });
+  if (demoRep && (demoRep.role !== 'sales_rep' || !demoRep.isActive)) throw new Error('The configured demo email must belong to an active sales representative account.');
+  if (!demoRep) {
+    demoRep = await User.create({
+      name: 'MarketPulse Demo Representative', email: demoEmail,
+      password: await bcrypt.hash(demoPassword, 12), role: 'sales_rep', isActive: true,
+    });
   }
   const activeUsers = await User.find({ isActive: true }).select('_id role');
-  if (!activeUsers.length) throw new Error('Create an active user with the admin bootstrap command before seeding demo records.');
-  const repIds = activeUsers.filter((user) => user.role === 'sales_rep').map((user) => user._id);
-  if (!repIds.length) repIds.push(...activeUsers.map((user) => user._id));
+  const repIds = [demoRep._id];
   const managerId = activeUsers.find((user) => ['sales_manager', 'admin'].includes(user.role))?._id || activeUsers[0]._id;
   const marketerId = activeUsers.find((user) => ['marketing_manager', 'admin'].includes(user.role))?._id || managerId;
   const companyIds = {};
@@ -143,7 +159,7 @@ async function seed() {
     const userId = recipientIds[index % recipientIds.length];
     await upsert(Notification, { _id: id(`notification-${index}`), userId, type, message, link: '/dashboard', isRead: index % 3 === 2, relatedCompany: companyIds[company], relatedLead: leadIds[index % leadRows.length], dedupeKey: `marketpulse-demo-notification-${index + 1}`, createdAt: ago(index * 2), updatedAt: ago(index * 2) });
   }
-  console.log(JSON.stringify({ database: mongoose.connection.name, demoRecordsCreatedOrKept: { companies: companies.length, contacts: contacts.length, leads: leadRows.length, campaigns: campaigns.length, campaignAccounts: targetRows.length, tasks: taskRows.length, activities: eventRows.length, notifications: notificationRows.length }, activeUsersUsed: activeUsers.length }));
+  console.log(JSON.stringify({ database: mongoose.connection.name, demoRecordsCreatedOrKept: { companies: companies.length, contacts: contacts.length, leads: leadRows.length, campaigns: campaigns.length, campaignAccounts: targetRows.length, tasks: taskRows.length, activities: eventRows.length, notifications: notificationRows.length }, demoAccountRole: demoRep.role, activeUsersUsed: activeUsers.length }));
 }
 
 seed().catch((error) => { console.error(`Demo seed failed: ${error.message}`); process.exitCode = 1; }).finally(async () => { if (mongoose.connection.readyState !== 0) await mongoose.disconnect(); });

@@ -23,7 +23,8 @@ test('company list applies partial search/filter/sort before pagination', async 
   t.mock.method(Company, 'find', (value) => { filter = value; const result = chain(); result.sort = (sort) => { actualSort = sort; return result; }; return result; });
   t.mock.method(Company, 'countDocuments', async () => 0);
   await companies.getCompanies({ user: { role: 'sales_manager' }, query: { search: 'Acme', industry: 'Tech', location: 'Boston', sortBy: 'name', order: 'asc' } }, response(), (e) => { throw e; });
-  assert.match(filter.name.$regex, /Acme/);
+  assert.equal(filter.$or.length, 3);
+  assert.match(filter.$or[0].name.$regex, /Acme/);
   assert.match(filter.industry.$regex, /Tech/);
   assert.match(filter.location.$regex, /Boston/);
   assert.deepEqual(actualSort, { name: 1 });

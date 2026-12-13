@@ -134,7 +134,8 @@ const getCompanies = async (req, res, next) => {
     if (req.user.role === 'sales_rep') filter.assignedTo = req.user._id;
 
     if (req.query.search) {
-      filter.name = { $regex: escapeRegex(req.query.search.trim()), $options: 'i' };
+      const search = { $regex: escapeRegex(req.query.search.trim()), $options: 'i' };
+      filter.$or = [{ name: search }, { industry: search }, { location: search }];
     }
 
     for (const field of ['industry', 'location']) {

@@ -46,5 +46,6 @@ const activitySchema = new mongoose.Schema(
 );
 
 activitySchema.index({ companyId: 1, occurredAt: -1 });
+activitySchema.index({ companyId: 1, eventType: 1, visitorId: 1, occurredAt: 1 });
 
 module.exports = mongoose.model('Activity', activitySchema);

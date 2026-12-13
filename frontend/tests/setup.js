@@ -7,7 +7,7 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>', {
 
 for (const name of [
   'window', 'document', 'navigator', 'HTMLElement', 'Node', 'MutationObserver',
-  'getComputedStyle', 'Event', 'MouseEvent', 'KeyboardEvent', 'CustomEvent',
+  'getComputedStyle', 'Event', 'MouseEvent', 'KeyboardEvent', 'CustomEvent', 'sessionStorage',
 ]) {
   Object.defineProperty(globalThis, name, {
     configurable: true,

@@ -59,7 +59,7 @@ const dashboard = async (req, res, next) => {
       ]),
       Company.find({ ...(req.user.role === 'sales_rep' ? { assignedTo: req.user._id } : {}), intentScore: { $gte: 70 }, isArchived: false }).sort({ intentScore: -1 }).limit(10).select('name intentScore industry'),
       Lead.aggregate([
-        { $match: { assignedTo: { $exists: true } } },
+        { $match: req.user.role === 'sales_rep' ? { assignedTo: req.user._id } : { assignedTo: { $exists: true } } },
         { $group: { _id: '$assignedTo', totalLeads: { $sum: 1 }, converted: { $sum: { $cond: [{ $eq: ['$status', 'Converted'] }, 1, 0] } } } },
         { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'user' } },
         { $project: { name: { $arrayElemAt: ['$user.name', 0] }, totalLeads: 1, converted: 1 } }

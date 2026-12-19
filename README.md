@@ -239,6 +239,7 @@ The project owner reports using [Google Antigravity](https://antigravity.google/
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | Allowed the `market-pulse-mhyd-d40qp3yrm-nova-581f1.vercel.app` preview origin in backend CORS configuration and the environment template. |
 | 2026-12-19 | Updated the frontend Vercel `/api` rewrite to proxy to the Render backend `https://marketpulse-1-khrp.onrender.com`. |
 | 2026-12-19 | Added `https://market-pulse-mhyd.vercel.app` to backend CORS allowed origins, local/server fallbacks, and `backend/.env.example`. |
 | 2026-12-13 | Added configurable backend intent decay and daily visitor caps, MongoDB-backed distributed rate-limit counters, collection API query indexes, an opt-in replica-set integration test and CI workflow, and documented the demo account and scoring setup. Removed the unused design showcase and sample-data modules. |

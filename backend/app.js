@@ -25,7 +25,8 @@ const configuredOrigins = process.env.CORS_ORIGIN
   : ['http://localhost:5173', 'http://127.0.0.1:5173'];
 const allowedOrigins = Array.from(new Set([
   ...configuredOrigins,
-  'https://market-pulse-mhyd.vercel.app'
+  'https://market-pulse-mhyd.vercel.app',
+  'https://market-pulse-mhyd-d40qp3yrm-nova-581f1.vercel.app'
 ]));
 
 app.use(cors({

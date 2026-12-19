@@ -239,6 +239,7 @@ The project owner reports using [Google Antigravity](https://antigravity.google/
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | Added `https://market-pulse-mhyd.vercel.app` to backend CORS allowed origins, local/server fallbacks, and `backend/.env.example`. |
 | 2026-12-13 | Added configurable backend intent decay and daily visitor caps, MongoDB-backed distributed rate-limit counters, collection API query indexes, an opt-in replica-set integration test and CI workflow, and documented the demo account and scoring setup. Removed the unused design showcase and sample-data modules. |
 | 2026-12-13 | Company, contact, lead, and campaign workspaces now query paged APIs with server-side filters and sorting, API summary counts, debounced search, and loading/error/empty states. Task reference requests are bounded to a small page; remote selectors are available for searchable company and representative filters. |
 | 2026-12-12 | Added missing step-by-step frontend env setup, demo seed command, `VITE_API_URL` configuration, and Vercel deployment steps in `README.md`, and updated `AGENTS.md` with exact verification commands and key invariants. |

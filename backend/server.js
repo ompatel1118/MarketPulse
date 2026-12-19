@@ -31,7 +31,7 @@ const startServer = async () => {
   const port = process.env.PORT || 5000;
   const allowedOrigins = process.env.CORS_ORIGIN
     ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
-    : ['http://localhost:5173', 'http://127.0.0.1:5173'];
+    : ['http://localhost:5173', 'http://127.0.0.1:5173', 'https://market-pulse-mhyd.vercel.app'];
   const io = new Server(httpServer, { cors: { origin: allowedOrigins, credentials: true } });
   configureSocketAuthentication(io);
   notificationService.setNotificationSocket(io);

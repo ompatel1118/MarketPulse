@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import ConfirmationDialog from '../components/ConfirmationDialog'
 import Icon from '../components/Icon'
@@ -11,7 +11,12 @@ import Toast from '../components/Toast'
 import { Badge, Button, PageHeader, Select } from '../components/UI'
 import useAuth from '../context/useAuth'
 import { leadSources, leadStatuses } from '../data/leadOptions'
-import { getIntentCategory, getLeadName, getLeadSummary, getVisibleLeads, intentTone, leadStatusTone, formatLeadDate, formatLeadValue, paginateLeads } from '../utils/leadUtils'
+import { getIntentCategory, getLeadName, intentTone, leadStatusTone, formatLeadDate, formatLeadValue } from '../utils/leadUtils'
+import usePagedCollection from '../hooks/usePagedCollection'
+import useDebounce from '../hooks/useDebounce'
+import { mapLead } from '../services/collectionMappers'
+import RemoteSelect from '../components/RemoteSelect'
+import { ErrorState, LoadingState } from '../components/UI'
 
 const PAGE_SIZE = 5
 
@@ -29,16 +34,12 @@ function IntentDisplay({ score }) {
   )
 }
 
-function companyForLead(lead, companies) {
-  return companies.find((company) => company.id === lead.companyId)
-}
-
 export default function LeadsPage() {
   const { user } = useAuth()
   const canEdit = ['admin', 'sales_manager', 'sales_rep'].includes(user?.role)
   const canDelete = ['admin', 'sales_manager'].includes(user?.role)
   const isSalesRep = user?.role === 'sales_rep'
-  const { leads, companies, contacts, users, addLead, updateLead, updateLeadStatus, removeLead } = useOutletContext()
+  const { companies, contacts, users, addLead, updateLead, updateLeadStatus, removeLead, refresh: refreshKey } = useOutletContext()
   const [search, setSearch] = useState('')
   const [companyId, setCompanyId] = useState('all')
   const [status, setStatus] = useState('all')
@@ -46,17 +47,16 @@ export default function LeadsPage() {
   const [assignedRep, setAssignedRep] = useState('all')
   const [intent, setIntent] = useState('all')
   const [sort, setSort] = useState('name-asc')
-  const [page, setPage] = useState(1)
   const [formMode, setFormMode] = useState(null)
   const [selectedLead, setSelectedLead] = useState(null)
   const [leadToDelete, setLeadToDelete] = useState(null)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
 
-  const visibleLeads = useMemo(() => getVisibleLeads(leads, companies, contacts, { search, companyId, status, source, assignedRep, intent, sort }), [leads, companies, contacts, search, companyId, status, source, assignedRep, intent, sort])
-  const pageData = paginateLeads(visibleLeads, page, PAGE_SIZE)
-  const summary = getLeadSummary(leads)
-  const representatives = useMemo(() => [...new Set(leads.map((lead) => lead.assignedRep).filter(Boolean))].sort(), [leads])
+  const debouncedSearch = useDebounce(search, 250)
+  const sortMap = { 'name-asc': ['title', 'asc'], 'name-desc': ['title', 'desc'], 'value-desc': ['estimatedValue', 'desc'], 'activity-desc': ['updatedAt', 'desc'], 'intent-desc': ['title', 'asc'] }
+  const [sortBy, order] = sortMap[sort]
+  const { data: leads, summary, total, totalPages, page, setPage, start, end, loading, error, reload } = usePagedCollection('/api/leads', { search: debouncedSearch, companyId: companyId === 'all' ? undefined : companyId, status: status === 'all' ? undefined : status, source: source === 'all' ? undefined : source, assignedTo: assignedRep === 'all' ? undefined : assignedRep, intent: intent === 'all' ? undefined : intent, sortBy, order }, PAGE_SIZE, refreshKey, mapLead)
   const filtersActive = Boolean(search.trim()) || companyId !== 'all' || status !== 'all' || source !== 'all' || assignedRep !== 'all' || intent !== 'all' || sort !== 'name-asc'
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
@@ -85,6 +85,7 @@ export default function LeadsPage() {
         notify('The selected lead status is not valid.', 'error')
         return
       }
+      reload()
       notify(`${details.name} was updated.`)
     } else {
       const added = await addLead(details)
@@ -94,6 +95,7 @@ export default function LeadsPage() {
       }
       resetFilters()
       setSort('activity-desc')
+      reload()
       notify('Lead saved.')
     }
     setFormMode(null)
@@ -103,27 +105,25 @@ export default function LeadsPage() {
 
   const saveStatus = (lead, nextStatus) => {
     updateLeadStatus(lead.id, nextStatus)
-      .then(() => notify(`${getLeadName(lead)} status updated to ${nextStatus}.`))
+      .then(() => { notify(`${getLeadName(lead)} status updated to ${nextStatus}.`); reload() })
       .catch((error) => notify(error.response?.data?.message || 'Lead status could not be updated.', 'error'))
   }
 
   const confirmDelete = () => {
     if (!leadToDelete) return
     const name = getLeadName(leadToDelete)
-    const nextPageCount = Math.max(1, Math.ceil((visibleLeads.length - 1) / PAGE_SIZE))
-    removeLead(leadToDelete.id).then(() => notify(`${name} was deleted.`)).catch((error) => notify(error.response?.data?.message || 'Lead could not be deleted.', 'error'))
-    setPage((current) => Math.min(current, nextPageCount))
+    removeLead(leadToDelete.id).then(() => { notify(`${name} was deleted.`); reload() }).catch((error) => notify(error.response?.data?.message || 'Lead could not be deleted.', 'error'))
     setLeadToDelete(null)
   }
 
   const columns = [
     { key: 'name', label: 'Lead name', render: (lead) => <Link className="companies-name-link" to={`/leads/${lead.id}`}>{lead.name}</Link> },
     { key: 'company', label: 'Company', render: (lead) => {
-      const company = companyForLead(lead, companies)
+      const company = lead.companyRef
       return company ? <Link className="companies-name-link" to={`/companies/${company.id}`}>{company.name}</Link> : <span className="lead-unavailable">Company unavailable</span>
     } },
     { key: 'contact', label: 'Contact', render: (lead) => {
-      const contact = contacts.find((item) => item.id === lead.contactId)
+      const contact = lead.contactRef
       return contact ? <Link className="companies-name-link" to={`/contacts/${contact.id}`}>{contact.firstName} {contact.lastName}</Link> : <span className="lead-unavailable">Contact unavailable</span>
     } },
     { key: 'email', label: 'Email', render: (lead) => lead.email ? <a className="lead-email" href={`mailto:${lead.email}`}>{lead.email}</a> : 'Not provided' },
@@ -166,21 +166,21 @@ export default function LeadsPage() {
       </section>
 
       <section className="company-list-panel" aria-labelledby="lead-list-title">
-        <header className="company-list-heading"><div><h2 id="lead-list-title">Lead pipeline</h2><p>Filter opportunities and manage pipeline status.</p></div><Badge tone="neutral">{visibleLeads.length} {visibleLeads.length === 1 ? 'record' : 'records'}</Badge></header>
+        <header className="company-list-heading"><div><h2 id="lead-list-title">Lead pipeline</h2><p>Filter opportunities and manage pipeline status.</p></div><Badge tone="neutral">{total} {total === 1 ? 'record' : 'records'}</Badge></header>
         <div className="leads-filter-bar">
           <SearchBar className="leads-search" label="Search leads" placeholder="Lead, company, contact, or email" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
-          <Select label="Company" aria-label="Filter leads by company" value={companyId} onChange={(event) => { setCompanyId(event.target.value); setPage(1) }}><option value="all">All companies</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}</Select>
+          <RemoteSelect label="Company" endpoint="/api/companies" value={companyId === 'all' ? '' : companyId} onChange={(event) => { setCompanyId(event.target.value || 'all'); setPage(1) }} includeAll />
           <Select label="Status" aria-label="Filter leads by status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1) }}><option value="all">All statuses</option>{leadStatuses.map((item) => <option key={item} value={item}>{item}</option>)}</Select>
           <Select label="Source" aria-label="Filter leads by source" value={source} onChange={(event) => { setSource(event.target.value); setPage(1) }}><option value="all">All sources</option>{leadSources.map((item) => <option key={item} value={item}>{item}</option>)}</Select>
-          <Select label="Assigned rep" aria-label="Filter leads by assigned representative" value={assignedRep} onChange={(event) => { setAssignedRep(event.target.value); setPage(1) }}><option value="all">All representatives</option>{representatives.map((item) => <option key={item} value={item}>{item}</option>)}</Select>
+          <RemoteSelect label="Assigned rep" endpoint="/api/users/assignable" value={assignedRep === 'all' ? '' : assignedRep} onChange={(event) => { setAssignedRep(event.target.value || 'all'); setPage(1) }} includeAll />
           <Select label="Intent category" aria-label="Filter leads by intent category" value={intent} onChange={(event) => { setIntent(event.target.value); setPage(1) }}><option value="all">All intent levels</option><option value="low">Low (0–39)</option><option value="medium">Medium (40–69)</option><option value="high">High (70–100)</option></Select>
-          <Select label="Sort by" aria-label="Sort leads" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="name-asc">Lead name: A to Z</option><option value="name-desc">Lead name: Z to A</option><option value="intent-desc">Intent score: high to low</option><option value="value-desc">Expected value: high to low</option><option value="activity-desc">Most recent activity</option></Select>
+          <Select label="Sort by" aria-label="Sort leads" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="name-asc">Lead name: A to Z</option><option value="name-desc">Lead name: Z to A</option><option value="value-desc">Expected value: high to low</option><option value="activity-desc">Most recently updated</option></Select>
           <Button variant="secondary" className="company-reset-button" onClick={resetFilters} disabled={!filtersActive}>Reset</Button>
         </div>
 
-        <div className="company-results-caption" aria-live="polite"><span>Showing {pageData.start}–{pageData.end} of {visibleLeads.length} leads</span><span>Sorted by {sort === 'name-asc' ? 'lead name A to Z' : sort === 'name-desc' ? 'lead name Z to A' : sort === 'intent-desc' ? 'intent score' : sort === 'value-desc' ? 'expected value' : 'most recent activity'}</span></div>
-        <div className="lead-table-wrap"><Table columns={columns} rows={pageData.rows} caption="Leads with companies, contacts, source, status, intent score, sales representative, value, and activity." emptyMessage="No leads match these search and filter settings. Reset filters or try another search." /></div>
-        <Pagination page={pageData.page} totalPages={pageData.pageCount} onChange={setPage} />
+        <div className="company-results-caption" aria-live="polite"><span>Showing {start}–{end} of {total} leads</span><span>Sorted by {sort === 'name-asc' ? 'lead name A to Z' : sort === 'name-desc' ? 'lead name Z to A' : sort === 'value-desc' ? 'expected value' : 'most recently updated'}</span></div>
+        <div className="lead-table-wrap">{error ? <><ErrorState title="Leads could not be loaded">{error}</ErrorState><Button variant="secondary" onClick={reload}>Retry</Button></> : loading && !leads.length ? <LoadingState label="Loading leads" /> : <Table columns={columns} rows={leads} caption="Leads with companies, contacts, source, status, intent score, sales representative, value, and activity." emptyMessage="No leads match these search and filter settings. Reset filters or try another search." />}</div>
+        <Pagination page={page} totalPages={totalPages} onChange={setPage} />
       </section>
 
       <Modal open={Boolean(formMode)} title={formMode === 'edit' ? 'Edit lead' : 'Add lead'} onClose={() => { setFormMode(null); setSelectedLead(null) }}>

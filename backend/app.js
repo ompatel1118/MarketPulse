@@ -20,9 +20,14 @@ const validateProductionEnvironment = require('./config/validateProductionEnviro
 const app = express();
 let productionEnvironmentValidated = false;
 app.set('trust proxy', process.env.VERCEL === '1' ? 1 : getTrustedProxyAddresses());
-const allowedOrigins = process.env.CORS_ORIGIN
+const configuredOrigins = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
   : ['http://localhost:5173', 'http://127.0.0.1:5173'];
+const allowedOrigins = Array.from(new Set([
+  ...configuredOrigins,
+  'https://market-pulse-mhyd.vercel.app',
+  'https://market-pulse-mhyd-d40qp3yrm-nova-581f1.vercel.app'
+]));
 
 app.use(cors({
   origin: allowedOrigins,

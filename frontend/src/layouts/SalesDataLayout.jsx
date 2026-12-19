@@ -2,7 +2,7 @@ import { Outlet } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, ErrorState, LoadingState } from '../components/UI'
 import api from '../services/api'
-import { fetchAllRecords, recordId } from '../services/collectionApi'
+import { recordId } from '../services/collectionApi'
 import { isValidLeadStatus } from '../utils/leadUtils'
 import { isValidCampaignAccountStatus, isValidCampaignStatus } from '../utils/campaignUtils'
 
@@ -118,25 +118,20 @@ export default function SalesDataLayout() {
 
   const loadData = useCallback(async (signal) => {
     try {
-      const [companyRows, contactRows, leadRows, campaignRows, activityRows, userResponse] = await Promise.all([
-        fetchAllRecords('/api/companies', {}, signal),
-        fetchAllRecords('/api/contacts', {}, signal),
-        fetchAllRecords('/api/leads', {}, signal),
-        fetchAllRecords('/api/campaigns', {}, signal),
-        fetchAllRecords('/api/activities', {}, signal),
-        api.get('/api/users/assignable', { signal }).then(({ data }) => data.data)
+      const [companyResponse, contactResponse, leadResponse, campaignResponse, userResponse] = await Promise.all([
+        api.get('/api/companies', { params: { page: 1, limit: 5 }, signal }),
+        api.get('/api/contacts', { params: { page: 1, limit: 5 }, signal }),
+        api.get('/api/leads', { params: { page: 1, limit: 5 }, signal }),
+        api.get('/api/campaigns', { params: { page: 1, limit: 5 }, signal }),
+        api.get('/api/users/assignable', { params: { page: 1, limit: 5 }, signal })
       ])
-      const activityByCompany = new Map()
-      for (const activity of activityRows) {
-        const companyId = recordId(activity.companyId)
-        const events = activityByCompany.get(companyId) || []
-        events.push({ id: recordId(activity), eventType: activity.eventType, title: activity.eventType.replaceAll('_', ' '), occurredAt: activity.occurredAt, date: activity.occurredAt, scoreAwarded: activity.scoreAwarded })
-        activityByCompany.set(companyId, events)
-      }
-      const nextCompanies = companyRows.map((company) => mapCompany({ ...company, recentActivity: activityByCompany.get(recordId(company)) || [] }))
+      const companyRows = companyResponse.data.data
+      const contactRows = contactResponse.data.data
+      const leadRows = leadResponse.data.data
+      const campaignRows = campaignResponse.data.data
+      const nextCompanies = companyRows.map(mapCompany)
       const nextContacts = contactRows.map(mapContact)
-      const companyActivity = new Map(nextCompanies.map((company) => [company.id, company.recentActivity]))
-      const nextLeads = leadRows.map((lead) => mapLead({ ...lead, companyId: lead.companyId && typeof lead.companyId === 'object' ? { ...lead.companyId, recentActivity: companyActivity.get(recordId(lead.companyId)) || [] } : lead.companyId }))
+      const nextLeads = leadRows.map(mapLead)
       const nextCampaigns = campaignRows.map(mapCampaign)
       const nextAccounts = campaignRows.flatMap((campaign) => (campaign.targetAccounts || []).map(mapAccount))
       const contactsByCompany = new Map()
@@ -148,7 +143,7 @@ export default function SalesDataLayout() {
       setLeads(nextLeads)
       setCampaigns(nextCampaigns)
       setCampaignAccounts(nextAccounts)
-      setUsers(userResponse.map((user) => ({ ...user, id: recordId(user) })))
+      setUsers(userResponse.data.data.map((user) => ({ ...user, id: recordId(user) })))
     } catch (error) {
       if (error.name !== 'CanceledError' && error.name !== 'AbortError') setLoadError(error.response?.data?.message || 'Could not load saved records. Check your connection and retry.')
     } finally {

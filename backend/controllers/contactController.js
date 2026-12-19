@@ -66,15 +66,24 @@ const getContacts = async (req, res, next) => {
     if (req.query.location) filter.location = { $regex: escapeRegex(req.query.location.trim().slice(0, 100)), $options: 'i' };
     if (req.query.search) {
       const search = new RegExp(escapeRegex(req.query.search.trim().slice(0, 100)), 'i');
-      filter.$or = [{ firstName: search }, { lastName: search }, { email: search }, { jobTitle: search }, { designation: search }, { location: search }];
+      const companyScope = req.user.role === 'sales_rep' ? { assignedTo: req.user._id, isArchived: false } : { isArchived: false };
+      const matchingCompanies = await Company.find({ ...companyScope, name: search }).distinct('_id');
+      filter.$or = [{ firstName: search }, { lastName: search }, { email: search }, { jobTitle: search }, { designation: search }, { location: search }, { companyId: { $in: matchingCompanies } }];
     }
     const sortBy = ['firstName', 'lastName', 'location', 'createdAt', 'updatedAt'].includes(req.query.sortBy) ? req.query.sortBy : 'createdAt';
     const order = req.query.order === 'asc' ? 1 : -1;
-    const [data, total] = await Promise.all([
+    const companyIds = req.user.role === 'sales_rep'
+      ? await Company.find({ assignedTo: req.user._id, isArchived: false }).distinct('_id')
+      : await Company.find({ isArchived: false }).distinct('_id');
+    const summaryScope = { companyId: { $in: companyIds } };
+    const [data, total, summaryTotal, active, newContacts] = await Promise.all([
       Contact.find(filter).populate('companyId', 'name industry location isArchived').sort({ [sortBy]: order, _id: 1 }).skip(skip).limit(limit),
-      Contact.countDocuments(filter)
+      Contact.countDocuments(filter),
+      Contact.countDocuments(summaryScope),
+      Contact.countDocuments({ ...summaryScope, status: 'Active' }),
+      Contact.countDocuments({ ...summaryScope, status: 'New' })
     ]);
-    res.status(200).json({ data, page, limit, total, totalPages: Math.ceil(total / limit) });
+    res.status(200).json({ data, page, limit, total, totalPages: Math.ceil(total / limit), summary: { total: summaryTotal, active, newContacts, linked: summaryTotal } });
   } catch (error) { next(error); }
 };
 

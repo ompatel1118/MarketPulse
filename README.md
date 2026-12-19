@@ -239,8 +239,11 @@ The project owner reports using [Google Antigravity](https://antigravity.google/
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | Allowed the `market-pulse-mhyd-d40qp3yrm-nova-581f1.vercel.app` preview origin in backend CORS configuration and the environment template. |
+| 2026-12-19 | Updated the frontend Vercel `/api` rewrite to proxy to the Render backend `https://marketpulse-1-khrp.onrender.com`. |
+| 2026-12-19 | Added `https://market-pulse-mhyd.vercel.app` to backend CORS allowed origins, local/server fallbacks, and `backend/.env.example`. |
 | 2026-12-13 | Added configurable backend intent decay and daily visitor caps, MongoDB-backed distributed rate-limit counters, collection API query indexes, an opt-in replica-set integration test and CI workflow, and documented the demo account and scoring setup. Removed the unused design showcase and sample-data modules. |
-| 2026-12-13 | Server-side collection filters and indexes are available; converting list pages and dropdowns to use paged API queries remains in progress. |
+| 2026-12-13 | Company, contact, lead, and campaign workspaces now query paged APIs with server-side filters and sorting, API summary counts, debounced search, and loading/error/empty states. Task reference requests are bounded to a small page; remote selectors are available for searchable company and representative filters. |
 | 2026-12-12 | Added missing step-by-step frontend env setup, demo seed command, `VITE_API_URL` configuration, and Vercel deployment steps in `README.md`, and updated `AGENTS.md` with exact verification commands and key invariants. |
 | 2026-12-12 | Added user workflow, data model, implementation rationale and trade-offs, and development-tool disclosure to help reviewers understand how to run and assess the project. |
 | 2026-12-12 | Replaced duplicated historical logs and stale setup details with concise, code-verified project documentation. |

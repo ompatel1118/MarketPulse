@@ -29,9 +29,14 @@ const startServer = async () => {
 
   const httpServer = http.createServer(app);
   const port = process.env.PORT || 5000;
-  const allowedOrigins = process.env.CORS_ORIGIN
+  const configuredOrigins = process.env.CORS_ORIGIN
     ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
     : ['http://localhost:5173', 'http://127.0.0.1:5173'];
+  const allowedOrigins = Array.from(new Set([
+    ...configuredOrigins,
+    'https://market-pulse-mhyd.vercel.app',
+    'https://market-pulse-mhyd-d40qp3yrm-nova-581f1.vercel.app'
+  ]));
   const io = new Server(httpServer, { cors: { origin: allowedOrigins, credentials: true } });
   configureSocketAuthentication(io);
   notificationService.setNotificationSocket(io);

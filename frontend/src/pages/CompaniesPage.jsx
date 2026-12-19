@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import ConfirmationDialog from '../components/ConfirmationDialog'
 import CompanyForm from '../components/companies/CompanyForm'
@@ -10,8 +10,12 @@ import Table from '../components/Table'
 import Toast from '../components/Toast'
 import { Badge, Button, PageHeader, Select } from '../components/UI'
 import useAuth from '../context/useAuth'
-import { companyIndustries, companyStatuses, highIntentThreshold } from '../data/companiesData'
-import { formatCompanyDate, getCompanySummary, getVisibleCompanies, paginateCompanies, statusTone } from '../utils/companyUtils'
+import { companyStatuses, highIntentThreshold } from '../data/companiesData'
+import { formatCompanyDate, statusTone } from '../utils/companyUtils'
+import usePagedCollection from '../hooks/usePagedCollection'
+import useDebounce from '../hooks/useDebounce'
+import { mapCompany } from '../services/collectionMappers'
+import { ErrorState, LoadingState } from '../components/UI'
 
 const PAGE_SIZE = 5
 
@@ -35,22 +39,21 @@ export default function CompaniesPage() {
   const canEdit = ['admin', 'sales_manager'].includes(user?.role)
   const canArchive = user?.role === 'admin'
   const [searchParams] = useSearchParams()
-  const { companies, addCompany, updateCompany, removeCompany } = useOutletContext()
+  const { addCompany, updateCompany, removeCompany, refresh: refreshKey } = useOutletContext()
   const [search, setSearch] = useState(() => searchParams.get('search') || '')
   const [status, setStatus] = useState('all')
   const [industry, setIndustry] = useState('all')
   const [sort, setSort] = useState('intent-desc')
-  const [page, setPage] = useState(1)
   const [formMode, setFormMode] = useState(null)
   const [selectedCompany, setSelectedCompany] = useState(null)
   const [companyToDelete, setCompanyToDelete] = useState(null)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
 
-  const filteredCompanies = useMemo(() => getVisibleCompanies(companies, { search, status, industry, sort }), [companies, search, status, industry, sort])
-  const pageData = paginateCompanies(filteredCompanies, page, PAGE_SIZE)
-  const summary = getCompanySummary(companies)
-  const industriesInUse = useMemo(() => [...new Set([...companyIndustries, ...companies.map((company) => company.industry)])].sort(), [companies])
+  const debouncedSearch = useDebounce(search, 250)
+  const sortMap = { 'intent-desc': ['intentScore', 'desc'], 'intent-asc': ['intentScore', 'asc'], 'name-asc': ['name', 'asc'], 'name-desc': ['name', 'desc'], 'activity-desc': ['updatedAt', 'desc'] }
+  const [sortBy, order] = sortMap[sort]
+  const { data: companies, summary, total, totalPages, page, setPage, start, end, loading, error, reload } = usePagedCollection('/api/companies', { search: debouncedSearch, status: status === 'all' ? undefined : status, industry: industry === 'all' ? undefined : industry, sortBy, order }, PAGE_SIZE, refreshKey, mapCompany)
   const filtersActive = Boolean(search.trim()) || status !== 'all' || industry !== 'all' || sort !== 'intent-desc'
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
@@ -78,9 +81,11 @@ export default function CompaniesPage() {
     try {
     if (formMode === 'edit' && selectedCompany) {
       await updateCompany(selectedCompany.id, details)
+      reload()
       notify(`${selectedCompany.name} was updated.`)
     } else {
       await addCompany(details)
+      reload()
       setSearch('')
       setStatus('all')
       setIndustry('all')
@@ -96,9 +101,7 @@ export default function CompaniesPage() {
   const confirmDelete = () => {
     if (!companyToDelete) return
     const deletedName = companyToDelete.name
-    const nextPageCount = Math.max(1, Math.ceil((filteredCompanies.length - 1) / PAGE_SIZE))
-    removeCompany(companyToDelete.id).then(() => notify(`${deletedName} was archived.`)).catch((error) => notify(error.response?.data?.message || 'Company could not be archived.', 'error'))
-    setPage((current) => Math.min(current, nextPageCount))
+    removeCompany(companyToDelete.id).then(() => { notify(`${deletedName} was archived.`); reload() }).catch((error) => notify(error.response?.data?.message || 'Company could not be archived.', 'error'))
     setCompanyToDelete(null)
   }
 
@@ -145,7 +148,7 @@ export default function CompaniesPage() {
       <section className="company-list-panel" aria-labelledby="company-list-title">
         <header className="company-list-heading">
           <div><h2 id="company-list-title">Company accounts</h2><p>Search, filter, and manage saved company records.</p></div>
-          <Badge tone="neutral">{filteredCompanies.length} {filteredCompanies.length === 1 ? 'record' : 'records'}</Badge>
+          <Badge tone="neutral">{total} {total === 1 ? 'record' : 'records'}</Badge>
         </header>
 
         <div className="companies-filter-bar">
@@ -160,10 +163,7 @@ export default function CompaniesPage() {
             <option value="all">All statuses</option>
             {companyStatuses.map((option) => <option key={option} value={option}>{option}</option>)}
           </Select>
-          <Select label="Industry" aria-label="Filter by industry" value={industry} onChange={(event) => { setIndustry(event.target.value); setPage(1) }}>
-            <option value="all">All industries</option>
-            {industriesInUse.map((option) => <option key={option} value={option}>{option}</option>)}
-          </Select>
+          <SearchBar className="companies-industry-filter" label="Filter by industry" placeholder="Any industry" value={industry === 'all' ? '' : industry} onChange={(event) => { setIndustry(event.target.value || 'all'); setPage(1) }} />
           <Select label="Sort by" aria-label="Sort companies" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}>
             <option value="intent-desc">Intent score: high to low</option>
             <option value="intent-asc">Intent score: low to high</option>
@@ -175,13 +175,13 @@ export default function CompaniesPage() {
         </div>
 
         <div className="company-results-caption" aria-live="polite">
-          <span>Showing {pageData.start}–{pageData.end} of {filteredCompanies.length} companies</span>
+          <span>Showing {start}–{end} of {total} companies</span>
           <span>Sorted by {sort === 'intent-desc' ? 'highest intent score' : sort === 'intent-asc' ? 'lowest intent score' : sort === 'name-asc' ? 'company name A to Z' : sort === 'name-desc' ? 'company name Z to A' : 'most recent activity'}</span>
         </div>
         <div className="company-table-wrap">
-          <Table columns={columns} rows={pageData.rows} caption="Company accounts with status, intent score, and recent activity." emptyMessage="No companies match these search and filter settings. Reset filters or try another search." />
+          {error ? <><ErrorState title="Companies could not be loaded">{error}</ErrorState><Button variant="secondary" onClick={reload}>Retry</Button></> : loading && !companies.length ? <LoadingState label="Loading companies" /> : <Table columns={columns} rows={companies} caption="Company accounts with status, intent score, and recent activity." emptyMessage="No companies match these search and filter settings. Reset filters or try another search." />}
         </div>
-        <Pagination page={pageData.page} totalPages={pageData.pageCount} onChange={setPage} />
+        <Pagination page={page} totalPages={totalPages} onChange={setPage} />
       </section>
 
       <Modal

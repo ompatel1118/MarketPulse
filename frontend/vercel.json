@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://market-pulse-api-rho.vercel.app/api/:path*"
+      "destination": "https://marketpulse-1-khrp.onrender.com/api/:path*"
     },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
